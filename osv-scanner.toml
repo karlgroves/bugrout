@@ -123,17 +123,6 @@ streamers/StreamArray, which uses the Assembler. Its input is the Detox run's \
 own log files on the local machine, never network or third-party JSON. \
 devDependency, never in the app bundle or a backend."""
 
-[[IgnoredVulns]]
-id = "GHSA-238p-pmpm-9mq7"
-ignoreUntil = 2026-12-05
-reason = """KaTeX treats inherited options as trusted when Object.prototype is \
-already polluted. Fixed in 0.18.2, outside the only consumer's range: \
-micromark-extension-math@3.1.0 (latest, used by markdownlint@0.41.1, latest) \
-declares ^0.16.0, and 0.18 is a breaking 0.x line. Unreachable: katex is \
-imported only by the extension's lib/html.js (mathHtml), which markdownlint \
-never calls; it uses the syntax extension alone, and no Markdown in this \
-repository contains math. Lint-time devDependency only."""
-
 # deepmerge: no fixed version is published — category 1 above. Recorded in
 # #302.
 #
@@ -195,3 +184,14 @@ bundle or any backend. Build- and test-time only."""
 # left in the lockfile. The override crosses a major for the other consumers,
 # which is a recorded exception to ADR 0007; docs/dependency-upgrade-policy.md
 # says which consumers, what was exercised, and when the entry retires.
+#
+# `katex` (GHSA-238p-pmpm-9mq7, fixed in 0.18.2) left in #378, and not the way
+# this category is meant to: it never qualified. Re-measured on 2026-11-30, the
+# pin it was said to be unable to take does not break anything. The override
+# `katex@>=0.11 <0.18.2` -> `>=0.18.2 <0.19` resolves 0.18.10 under
+# micromark-extension-math@3.1.0 (still latest, still declaring `^0.16.0`),
+# `pnpm run markdownlint` output is byte-identical before and after, and
+# micromark with `mathHtml()` still renders display and inline math. The
+# repository owner approved it on 2026-11-30 as the third exception to ADR
+# 0007's current-major bound; docs/dependency-upgrade-policy.md says what was
+# exercised and when the entry retires.
