@@ -67,6 +67,7 @@
     ]
   },
   "devDependencies": {
+    "@afixt/usecase-runner": "1.2.0",
     "@commitlint/cli": "21.2.3",
     "@commitlint/config-conventional": "21.2.3",
     "@eslint/compat": "2.1.1",
