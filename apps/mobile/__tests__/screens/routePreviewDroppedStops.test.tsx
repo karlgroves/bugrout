@@ -123,13 +123,28 @@ function route(id: string): Route {
 }
 
 /**
- * Spy on the screen-reader announcement.
+ * Spy on the queued screen-reader announcement (#383).
  *
- * React Native's jest preset already mocks `announceForAccessibility`, so
- * `jest.spyOn` hands back that same mock and its calls accumulate across
- * tests; clearing it is what makes a per-test count mean anything.
+ * React Native's jest preset already mocks it, so `jest.spyOn` hands back
+ * that same mock and its calls accumulate across tests; clearing it is what
+ * makes a per-test count mean anything.
  */
-function spyOnAnnounce(): jest.SpyInstance<void, [string]> {
+function spyOnAnnounce(): jest.SpyInstance<
+  void,
+  [string, { queue?: boolean | undefined }]
+> {
+  const spy = jest
+    .spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions")
+    .mockImplementation(jest.fn());
+  spy.mockClear();
+  return spy;
+}
+
+/**
+ * Spy on the plain announcement, which on iOS interrupts whatever VoiceOver
+ * is saying, so native code must not make it (#383).
+ */
+function spyOnPlainAnnounce(): jest.SpyInstance<void, [string]> {
   const spy = jest
     .spyOn(AccessibilityInfo, "announceForAccessibility")
     .mockImplementation(jest.fn());
@@ -221,6 +236,7 @@ describe("a fuel stop lost to a threat zone", () => {
     // one a blind driver never gets. Same shape as RouteUnavailableNotice on
     // this screen and FuelRangeWarning during navigation.
     const announce = spyOnAnnounce();
+    const plain = spyOnPlainAnnounce();
     mockTable.push(IN_THREAT);
     useThreatStore.setState({ threatZones: [WILDFIRE] });
     calculateRoute.mockResolvedValue(route("base"));
@@ -232,12 +248,16 @@ describe("a fuel stop lost to a threat zone", () => {
     expect(screen.getByTestId("dropped-stops").props.accessibilityRole).toBe(
       "alert",
     );
+    // Queued, so it does not cut off what VoiceOver is already saying (#383).
     expect(announce).toHaveBeenCalledWith(
       expect.stringContaining("No fuel stop on this route"),
+      { queue: true },
     );
+    expect(plain).not.toHaveBeenCalled();
     // Once per message, not once per render.
     expect(announce).toHaveBeenCalledTimes(1);
     announce.mockRestore();
+    plain.mockRestore();
   });
 
   it("says nothing out loud when the route carries every stop", async () => {

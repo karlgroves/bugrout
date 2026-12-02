@@ -301,6 +301,14 @@ messages), which covers typescript-estree, sonarjs and import-x;
 typescript-estree, eslint-plugin-sonarjs and the Expo SDK packages declare
 minimatch 11 (typescript-estree's 8.72.3-alpha canary already does).
 
+The floor has since moved within 11.x, which crosses no major and needs no new
+approval. Three advisories cover 11.0.3 (#398): GHSA-cf2h-pxjq-68xw (quadratic
+compile time, `>=11.0.0 <11.0.7`), GHSA-hqmv-qgp3-jx75 (the pattern cache keeps
+large expansions, `>=11.0.3 <11.0.8`) and GHSA-c859-jr93-m5j4 (`escape()`
+output, `>=7.4.0 <11.0.8`). 11.0.7 still carries the last two, so the entry is
+now `minimatch@>=7 <11.0.8` → `>=11.0.8 <12`, and every consumer resolves
+11.0.9.
+
 **A dead override says nothing either.** An entry whose package has left the
 tree, or moved to a release line its selector does not cover, matches nothing
 and stays in the diff looking like protection. `markdown-it@>=14 <14.3.1` was
