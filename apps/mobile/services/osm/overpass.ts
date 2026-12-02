@@ -32,7 +32,8 @@ export interface OverpassElement {
  * @param query - The query, including its `[out:json]` setting.
  * @param timeoutMs - How long to wait for an answer.
  * @returns The elements of the answer.
- * @throws When Overpass can't be reached, refuses the request, or is too busy.
+ * @throws When Overpass can't be reached, refuses the request, is too busy, or
+ *   answers with more than the feed body cap (#305).
  */
 export async function overpassQuery(
   query: string,

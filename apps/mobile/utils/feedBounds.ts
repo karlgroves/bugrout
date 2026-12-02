@@ -12,7 +12,7 @@
  * USGS water sites, Overpass), whose strings are cached and shown on the map.
  */
 
-/** Largest threat-feed response body accepted, in characters (~bytes). */
+/** Largest feed response body accepted, in characters (~bytes). */
 const MAX_FEED_BODY_CHARS = 32 * 1024 * 1024;
 
 export /** Most features accepted from one threat-feed response. */
