@@ -149,8 +149,8 @@ describe("the stale-threat notice on the route preview", () => {
   });
 
   it("queues behind the dropped-stop and unavoided-threat notices", async () => {
-    // All three can show for one route. None of the stale notice's calls
-    // may be the plain one, which on iOS interrupts whatever is speaking.
+    // All three can show for one route. None of their announcements may be
+    // the plain one, which on iOS interrupts whatever is speaking (#383).
     const queued = spyOnQueued();
     const plain = spyOnPlain();
     useRouteStore.getState().setRoute({ ...ROUTE, unavoidedThreats: 2 });
@@ -169,7 +169,8 @@ describe("the stale-threat notice on the route preview", () => {
     expect(screen.getByTestId("unavoided-threats")).toBeTruthy();
     expect(screen.getByTestId("threat-stale")).toBeTruthy();
     expect(staleCalls(queued)).toHaveLength(1);
-    expect(staleCalls(plain)).toHaveLength(0);
+    expect(queued).toHaveBeenCalledTimes(3);
+    expect(plain).not.toHaveBeenCalled();
   });
 
   it("makes the plain announcement on web, which has no queued one", async () => {
