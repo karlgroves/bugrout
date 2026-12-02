@@ -53,6 +53,7 @@ function MapScreen(): React.JSX.Element {
   const tilesLoaded = useMapStore((s) => s.tilesLoaded);
   const activeRegion = useMapStore((s) => s.activeRegion);
   const publishedVersions = useMapStore((s) => s.publishedVersions);
+  const setDroppedPin = useMapStore((s) => s.setDroppedPin);
   const tileStale = activeRegion
     ? isRegionStale(activeRegion, publishedVersions)
     : false;
@@ -160,13 +161,10 @@ function MapScreen(): React.JSX.Element {
         followUser={isNavigating}
         onMapPress={(coord) => {
           if (!isNavigating) {
-            router.push({
-              pathname: "/destination",
-              params: {
-                pinLat: coord.lat.toFixed(6),
-                pinLng: coord.lng.toFixed(6),
-              },
-            });
+            // Through the store, not route params: params are also a deep
+            // link, and only a tap here may pre-select a destination (#307).
+            setDroppedPin(coord);
+            router.push("/destination");
           }
         }}
       >
