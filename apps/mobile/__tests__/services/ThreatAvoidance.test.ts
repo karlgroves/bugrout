@@ -150,6 +150,25 @@ describe("threatsToAvoidancePolygons ring cap (#305)", () => {
     expect((thrown as RouteUnavailableError).reason).toBe("too_many_threats");
   });
 
+  it("counts only the parts that would be sent", () => {
+    // One unreadable part on top of a full cap: it is never sent, so it
+    // must not tip the request into a refusal.
+    const fire = fireWithParts(MAX_AVOIDANCE_RINGS);
+    const unreadable = {
+      ...fire,
+      geometry: {
+        type: "MultiPolygon",
+        coordinates: [
+          ...(fire.geometry.coordinates as number[][][][]),
+          [[[Number.NaN, 0]]],
+        ],
+      },
+    } as ThreatZone;
+    expect(threatsToAvoidancePolygons([unreadable])).toHaveLength(
+      MAX_AVOIDANCE_RINGS,
+    );
+  });
+
   it("does not count weather zones, which are never avoided", () => {
     const weather = { ...fireWithParts(MAX_AVOIDANCE_RINGS), type: "weather" };
     expect(
