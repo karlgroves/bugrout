@@ -9,6 +9,7 @@
  */
 
 import { timeoutSignal } from "@/utils/abort";
+import { readJsonBounded } from "@/utils/feedBounds";
 import { appUserAgent } from "@/utils/userAgent";
 
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
@@ -47,11 +48,13 @@ export async function overpassQuery(
     signal: timeoutSignal(timeoutMs),
   });
   if (!resp.ok) throw new Error(`Overpass: HTTP ${String(resp.status)}`);
-  // A busy server can answer 200 with an HTML error page instead of JSON.
+  // A busy server can answer 200 with an HTML error page instead of JSON. An
+  // answer over the body cap (#305) is a failure of its own, not a busy server.
   let data: { elements?: OverpassElement[]; remark?: string };
   try {
-    data = (await resp.json()) as typeof data;
-  } catch {
+    data = await readJsonBounded<typeof data>(resp);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
     throw new Error("Overpass: the server is busy (no JSON in its answer)");
   }
   // A query that times out on the server answers with whatever it had (often
