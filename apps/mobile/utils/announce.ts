@@ -20,8 +20,7 @@
  *
  * The rule lives in one place so it can be held there: `announce.test.ts` pins
  * what this does, and `announceCallSites.test.ts` fails on any new direct
- * `AccessibilityInfo` announcement elsewhere. Three older components still
- * call it directly and are listed there by name until they move (#383).
+ * `AccessibilityInfo` announcement elsewhere.
  */
 
 import { AccessibilityInfo, Platform } from "react-native";
