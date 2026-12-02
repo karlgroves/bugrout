@@ -14,7 +14,9 @@ rules:
       or device identifier — use secureRandomUUID() from @/platform/crypto,
       which throws rather than silently degrading when no CSPRNG is available.
       If this really is a throwaway non-security id, call unsafeRandomId()
-      instead, whose name says so at the call site. See #85.
+      instead, whose name says so at the call site. Any other non-security use
+      (backoff jitter, say) goes in a function whose name starts with `unsafe`
+      or `insecure`; every other Math.random() is flagged. See #85 and #308.
     metadata:
       category: security
       cwe: "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"
@@ -25,46 +27,54 @@ rules:
       impact: HIGH
       likelihood: MEDIUM
       technology: [react-native, expo]
+    # Inverted on purpose (#308). This rule used to flag Math.random() only
+    # inside a function or binding whose NAME looked like a token (token, uuid,
+    # nonce, ...). That failed open: a generator named for what it makes
+    # (mintKey, makeDeviceHandle, rotate, signingPassword, iv, otp, seed,
+    # challenge) was missed, and an IIFE such as
+    # `const BOOT_TOKEN = (() => String(Math.random()))()` produced no finding
+    # at all, because the IIFE's own arrow became the innermost binding.
+    #
+    # Now EVERY Math.random() in the scanned tree is a finding, except inside a
+    # function, method, class field or const binding whose name starts with
+    # `unsafe` or `insecure`. The exemption is a naming convention rather than a
+    # `nosemgrep` comment or a path exclusion, so it is visible at every call
+    # site. A shape the exemption does not recognise is reported, not skipped:
+    # the rule fails closed.
+    #
+    # Semgrep anchors metavariable-regex at the start of the bound text, so
+    # `^(?i:unsafe|insecure)` is a prefix match on the name.
+    #
+    # Pinned by `semgrep --test .semgrep/rules` against insecure-random.ts in
+    # this directory (pnpm run security:semgrep:test).
     patterns:
       - pattern: Math.random(...)
-      - pattern-either:
-          - pattern-inside: |
-              function $NAME(...) { ... }
-          - pattern-inside: |
-              async function $NAME(...) { ... }
-          - pattern-inside: |
-              const $NAME = (...) => { ... }
-          - pattern-inside: |
-              const $NAME = function(...) { ... }
-          - pattern-inside: |
-              const $NAME = <... Math.random(...) ...>;
-          - pattern-inside: |
-              let $NAME = <... Math.random(...) ...>;
-          - pattern-inside: |
-              $NAME = <... Math.random(...) ...>;
-      # Three things worth knowing about this regex:
-      #
-      # 1. Semgrep anchors metavariable-regex at the START of the bound text, so
-      #    every alternative needs its own leading `.*`. Without it the rule
-      #    matches nothing and looks like a clean result — exactly the kind of
-      #    check-that-cannot-fail this repo is trying to stamp out.
-      # 2. The `(?i:...)` group keeps case-insensitivity off the `Id`/`ID`
-      #    suffix alternative, so ordinary names ending in "id" (isValid,
-      #    avoid, ...) are not swept up.
-      # 3. The leading negative lookahead exempts generators that have already
-      #    declared themselves — `unsafeRandomId()` in platform/crypto.ts is the
-      #    sanctioned non-security source. This is deliberately a naming
-      #    convention rather than a `nosemgrep` comment or a path exclusion:
-      #    the exemption then has to be visible at every call site, not just at
-      #    the definition.
-      - metavariable-regex:
-          metavariable: $NAME
-          regex: (?!(?i:unsafe|insecure))(?:(?i:.*(token|uuid|guid|nonce|secret|session|apikey|api_key|identifier|salt).*)|.*(Id|ID)$|^id$|.*_id$)
+      - pattern-not:
+          patterns:
+            - pattern: Math.random(...)
+            - pattern-either:
+                - pattern-inside: |
+                    function $NAME(...) { ... }
+                - pattern-inside: |
+                    const $NAME = (...) => { ... }
+                - pattern-inside: |
+                    const $NAME = (...) => $BODY
+                - pattern-inside: |
+                    const $NAME = function(...) { ... }
+                - pattern-inside: |
+                    $NAME = (...) => { ... }
+                - pattern-inside: |
+                    $NAME = (...) => $BODY
+            - metavariable-regex:
+                metavariable: $NAME
+                regex: ^(?i:unsafe|insecure)
     paths:
       include:
         - "apps/**"
         - "packages/**"
         - "data-pipeline/**"
+        - "scripts/**"
+        - "security/**"
       exclude:
         - "**/__tests__/**"
         - "**/*.test.ts"

@@ -28,6 +28,18 @@ const DEFAULT_OPTIONS: Required<Omit<RetryOptions, "signal" | "retryIf">> = {
 };
 
 /**
+ * Random backoff jitter in `[0, maxMs)`.
+ *
+ * `Math.random()` is fine here: jitter only spreads retries out, and nobody
+ * gains from predicting it. The `unsafe` prefix is what the Semgrep rule
+ * `bugrout-no-insecure-random-token` exempts; it flags every other
+ * `Math.random()` in the app.
+ */
+function unsafeJitter(maxMs: number): number {
+  return Math.random() * maxMs;
+}
+
+/**
  * Execute a function with automatic retry on failure.
  */
 async function withRetry<T>(
@@ -56,7 +68,7 @@ async function withRetry<T>(
       if (attempt < opts.maxAttempts) {
         const delay = Math.min(
           opts.baseDelay * Math.pow(2, attempt - 1) +
-            Math.random() * opts.baseDelay * 0.5, // jitter
+            unsafeJitter(opts.baseDelay * 0.5),
           opts.maxDelay,
         );
         await sleep(delay, options?.signal);

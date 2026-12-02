@@ -35,6 +35,7 @@
     "security:iac:report": "checkov -d . --skip-path node_modules --skip-path .git --output json --output-file-path reports/security && mv reports/security/results_json.json reports/security/checkov.json && trivy config --exit-code 0 --skip-dirs .claude --format json --output reports/security/trivy-config.json .",
     "security:osv": "osv-scanner scan --lockfile pnpm-lock.yaml",
     "security:semgrep": "node security/scripts/semgrep.mjs",
+    "security:semgrep:test": "semgrep --test --metrics=off .semgrep/rules",
     "security:secrets": "node security/scripts/trufflehog.mjs",
     "security:tests": "node --import tsx --test security/tests/*.test.ts",
     "security:store-urls": "node security/scripts/check-store-urls.mjs",
@@ -45,7 +46,7 @@
     "threats:check": "node scripts/check-threat-feeds.mjs",
     "license:report": "pnpm licenses list --prod --long > reports/licenses.txt || pnpm licenses list --prod",
     "check": "run-s format:check lint typecheck knip security:overrides test markdownlint",
-    "check:all": "run-s check doctor dupes links lint:actions security security:semgrep license:check",
+    "check:all": "run-s check doctor dupes links lint:actions security security:semgrep security:semgrep:test license:check",
     "ci": "pnpm run check:all",
     "ai:context": "node scripts/ai-context.js",
     "prepare": "husky"
