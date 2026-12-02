@@ -11,17 +11,11 @@
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useRouter } from "expo-router";
 import { useEffect } from "react";
-import {
-  AccessibilityInfo,
-  Alert,
-  StyleSheet,
-  View,
-  Text,
-  Pressable,
-} from "react-native";
+import { Alert, StyleSheet, View, Text, Pressable } from "react-native";
 
 import { colors, spacing, typography, touchTarget } from "@/constants/theme";
 import { routeUnavailableMessage } from "@/services/routing/RouteUnavailable";
+import { announcePolitely } from "@/utils/announce";
 
 /**
  * The same explanation as an alert, for places with no room for the card: the
@@ -67,8 +61,10 @@ export function RouteUnavailableNotice({
   // The alert role and live region announce this on Android. iOS VoiceOver
   // does not announce a view just because it appeared, so say it: the user
   // has just pressed Route & Go and silence would read as "still working".
+  // Queued through announcePolitely (#383), so it waits for VoiceOver to
+  // finish what it is saying instead of cutting it off.
   useEffect(() => {
-    AccessibilityInfo.announceForAccessibility(`${title}. ${body}`);
+    announcePolitely(`${title}. ${body}`);
   }, [title, body]);
 
   return (

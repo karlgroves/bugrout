@@ -319,6 +319,51 @@ describe("projectOntoPolyline", () => {
     const projection = projectOntoPolyline({ lat: 39.0, lng: -77.5 }, line);
     expect(projection?.alongMeters).toBe(0);
   });
+
+  describe("with fromMeters (#346)", () => {
+    /** Out east and back west over the same road. */
+    const outAndBack: LatLng[] = [
+      { lat: 39.0, lng: -77.0 },
+      { lat: 39.0, lng: -76.5 },
+      { lat: 39.0, lng: -77.0 },
+    ];
+    const leg = haversineDistance(outAndBack[0]!, outAndBack[1]!);
+    const midway: LatLng = { lat: 39.0, lng: -76.75 };
+
+    it("takes the earlier pass of a doubled road by default", () => {
+      const projection = projectOntoPolyline(midway, outAndBack);
+      expect(projection?.alongMeters).toBeCloseTo(leg / 2, -1);
+    });
+
+    it("takes the later pass when the earlier one is excluded", () => {
+      const projection = projectOntoPolyline(midway, outAndBack, leg);
+      expect(projection?.alongMeters).toBeCloseTo(leg * 1.5, -1);
+      expect(projection?.offMeters).toBeLessThan(1);
+    });
+
+    it("clamps to fromMeters part way along a segment", () => {
+      const projection = projectOntoPolyline(
+        { lat: 39.0, lng: -77.0 },
+        line,
+        1000,
+      );
+      expect(projection?.alongMeters).toBeCloseTo(1000, 0);
+      expect(projection?.offMeters).toBeCloseTo(1000, -1);
+    });
+
+    it("projects onto the last vertex when fromMeters is past the end", () => {
+      const projection = projectOntoPolyline(midway, outAndBack, leg * 3);
+      expect(projection?.alongMeters).toBeCloseTo(leg * 2, -1);
+      expect(projection?.offMeters).toBeCloseTo(leg / 2, -2);
+    });
+
+    it("is the default projection at zero", () => {
+      const point = { lat: 39.1, lng: -76.75 };
+      expect(projectOntoPolyline(point, line, 0)).toEqual(
+        projectOntoPolyline(point, line),
+      );
+    });
+  });
 });
 
 describe("pointFromStrings", () => {
