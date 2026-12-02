@@ -5,11 +5,7 @@
  * plain `AccessibilityInfo.announceForAccessibility` interrupts speech in
  * progress on iOS, and is the natural thing to write, so without a check here
  * the next announcer added to a screen would bring the defect straight back.
- *
- * Three components predate the helper and still call `AccessibilityInfo`
- * directly. They are listed by name, so the list can only shrink: a file left
- * on it after its call is gone fails too, and moving one onto the helper is
- * the rest of #383.
+ * Every component now goes through the helper, so there are no exceptions.
  */
 
 /* eslint-disable security/detect-non-literal-fs-filename -- reads this repository's own source from a fixed root */
@@ -33,13 +29,6 @@ const SOURCE_DIRS = [
 
 /** The helper itself, which is where the direct call belongs. */
 const HELPER = "utils/announce.ts";
-
-/** Direct callers that have not moved onto the helper yet (#383). */
-const NOT_YET_MOVED = [
-  "components/routing/DroppedStopNotice.tsx",
-  "components/routing/RouteUnavailableNotice.tsx",
-  "components/routing/UnavoidedThreatNotice.tsx",
-];
 
 /** Either form of the call: the plain one and the one with options. */
 const DIRECT_CALL =
@@ -87,14 +76,6 @@ describe("announcement call sites", () => {
   });
 
   it("calls AccessibilityInfo directly only from the helper", () => {
-    const unexpected = callers.filter(
-      (file) => file !== HELPER && !NOT_YET_MOVED.includes(file),
-    );
-    expect(unexpected).toEqual([]);
-  });
-
-  it("drops a component from the not-yet-moved list once it moves", () => {
-    const moved = NOT_YET_MOVED.filter((file) => !callers.includes(file));
-    expect(moved).toEqual([]);
+    expect(callers).toEqual([HELPER]);
   });
 });
