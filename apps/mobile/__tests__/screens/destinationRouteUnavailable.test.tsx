@@ -101,9 +101,16 @@ describe("destination picker — no route", () => {
   });
 
   it("announces the explanation, which iOS VoiceOver would not do on its own", async () => {
+    // Queued, so it waits for VoiceOver to finish instead of cutting it off;
+    // the plain call interrupts speech in progress on iOS (#383).
     const announce = jest
+      .spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions")
+      .mockImplementation(() => undefined);
+    const plain = jest
       .spyOn(AccessibilityInfo, "announceForAccessibility")
       .mockImplementation(() => undefined);
+    announce.mockClear();
+    plain.mockClear();
     mockCalculateRoute.mockRejectedValue(
       new RouteUnavailableError("out_of_coverage", "test"),
     );
@@ -115,8 +122,11 @@ describe("destination picker — no route", () => {
       expect.stringMatching(
         /^Outside your offline maps\. .*Follow official evacuation routes/,
       ),
+      { queue: true },
     );
+    expect(plain).not.toHaveBeenCalled();
     announce.mockRestore();
+    plain.mockRestore();
   });
 
   it("offers Offline Maps when the destination is outside the road data", async () => {
