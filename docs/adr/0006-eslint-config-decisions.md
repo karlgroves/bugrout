@@ -24,8 +24,9 @@
    Conditional `require()` of native modules with mock fallbacks for web/Expo Go
    is the documented architecture of that directory.
 6. **`security/detect-object-injection` stays a warning** (per issue #1's own
-   config). ~40 warnings remain on validated dynamic-key access; lint gates pass
-   on errors only. Tracked in `docs/tech-debt.md`.
+   config). Warnings remain on validated dynamic-key access, tracked in
+   `docs/tech-debt.md`. Refined by decision 10: the warnings no longer pass
+   unseen.
 7. **ESLint 9, not 10.** `eslint-plugin-react` (≤9.7) and
    `eslint-plugin-react-native-a11y` (eslintrc-era, wrapped with
    `@eslint/compat`) don't yet support 10.
@@ -48,3 +49,11 @@
    see change. The references also keep `@cloudflare/workers-types` in its own
    project, so its `declare const Buffer: any` cannot turn a Node API misuse in
    the security tests into `any`.
+10. **Every lint script carries a `--max-warnings` ceiling** (issue #307).
+    ESLint exits 0 on warnings, so with no ceiling a warn-level rule could never
+    fail a gate, and the count drifted from the "~40" recorded here to 76
+    unnoticed. Each workspace's `lint` script and `lint:root` now pass
+    `--max-warnings` pinned at the measured count — `apps/mobile` 56, `security`
+    19, root 1, the two packages 0, all of them `detect-object-injection` — so a
+    new warning fails `pnpm run check`. Removing a warning means lowering that
+    ceiling in the same change; raising it needs a reason in the PR.

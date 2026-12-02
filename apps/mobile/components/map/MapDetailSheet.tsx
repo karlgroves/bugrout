@@ -5,9 +5,21 @@
  * overlay and the resource markers both open one of these, and previously each
  * carried its own copy of the modal, the backdrop, the card and the close
  * button — including the 44pt touch target on that button.
+ *
+ * The card's contents scroll and the close button sits outside the scroll
+ * area, so however long a threat description runs, Close stays on screen. A
+ * tap on the dimmed backdrop also dismisses the sheet: on iOS there is no
+ * hardware back button, so Close and the backdrop are the only ways out (#307).
  */
 
-import { StyleSheet, View, Text, Pressable, Modal } from "react-native";
+import {
+  StyleSheet,
+  View,
+  Text,
+  Pressable,
+  Modal,
+  ScrollView,
+} from "react-native";
 
 import { colors, spacing, typography, touchTarget } from "@/constants/theme";
 
@@ -17,7 +29,10 @@ import { colors, spacing, typography, touchTarget } from "@/constants/theme";
 interface MapDetailSheetProps {
   /** Whether the sheet is open. Usually `selected !== null`. */
   visible: boolean;
-  /** Dismisses the sheet. Wired to both the close button and hardware back. */
+  /**
+   * Dismisses the sheet. Wired to the close button, a backdrop tap and
+   * hardware back.
+   */
   onClose: () => void;
   /**
    * Accessible name for the close button, e.g. `"Close threat details"`.
@@ -56,12 +71,33 @@ export function MapDetailSheet({
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
+        {/* Hidden from screen readers: the labelled Close button is the
+            accessible way out, and an unnamed second button would be noise.
+            accessible and importantForAccessibility do nothing on web, where
+            react-native-web renders a Pressable as a tab stop; tabIndex and
+            aria-hidden keep it out of the keyboard and screen-reader order
+            there too. */}
+        <Pressable
+          testID="map-detail-sheet-backdrop"
+          style={styles.backdrop}
+          onPress={onClose}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+          tabIndex={-1}
+        />
         <View
           style={capHeight ? [styles.card, styles.cardCapped] : styles.card}
         >
           {children ? (
             <>
-              {children}
+              <ScrollView
+                testID="map-detail-sheet-body"
+                style={styles.body}
+                bounces={false}
+              >
+                {children}
+              </ScrollView>
 
               <Pressable
                 style={styles.closeButton}
@@ -86,6 +122,9 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     backgroundColor: "rgba(0,0,0,0.5)",
   },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+  },
   card: {
     backgroundColor: colors.surfaceElevated,
     borderTopLeftRadius: 16,
@@ -94,6 +133,11 @@ const styles = StyleSheet.create({
   },
   cardCapped: {
     maxHeight: "50%",
+  },
+  // flexShrink lets the body give up height to the close button when the card
+  // is capped, instead of pushing the button past the card's edge.
+  body: {
+    flexShrink: 1,
   },
   closeButton: {
     backgroundColor: colors.surface,
