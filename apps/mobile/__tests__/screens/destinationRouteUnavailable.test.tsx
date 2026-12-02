@@ -86,6 +86,7 @@ describe("destination picker — no route", () => {
     ["no_path", "No drivable route found"],
     ["offline", "Can't reach the routing service"],
     ["server_error", "Routing failed"],
+    ["too_many_threats", "Too many threat areas to route around"],
   ])("explains a %s failure and opens no preview", async (reason, title) => {
     mockCalculateRoute.mockRejectedValue(
       new RouteUnavailableError(reason, "test"),
