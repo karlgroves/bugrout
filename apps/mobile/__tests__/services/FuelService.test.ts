@@ -50,10 +50,9 @@ function respond(status: number, body: unknown): void {
   global.fetch = jest.fn().mockResolvedValue({
     ok: status >= 200 && status < 300,
     status,
-    json: () =>
-      typeof body === "string"
-        ? Promise.reject(new SyntaxError("Unexpected token <"))
-        : Promise.resolve(body),
+    headers: { get: () => null },
+    text: () =>
+      Promise.resolve(typeof body === "string" ? body : JSON.stringify(body)),
   });
 }
 
