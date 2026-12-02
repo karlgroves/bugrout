@@ -9,7 +9,7 @@
 
 import { Alert } from "react-native";
 
-import { getIntegrityCheckFailure } from "@/db/database";
+import { getCorruptionError, getIntegrityCheckFailure } from "@/db/database";
 import { captureError } from "@/services/CrashReporting";
 import {
   reportDatabaseIntegrity,
@@ -21,6 +21,7 @@ let mockPrefsBroken = false;
 
 jest.mock("@/db/database", () => ({
   getIntegrityCheckFailure: jest.fn(),
+  getCorruptionError: jest.fn(),
 }));
 jest.mock("@/db/queries/preferences", () => ({
   getPreference: jest.fn((key: string) =>
@@ -41,6 +42,9 @@ jest.mock("@/services/CrashReporting", () => ({
 const mockFailure = getIntegrityCheckFailure as jest.MockedFunction<
   typeof getIntegrityCheckFailure
 >;
+const mockCorruption = getCorruptionError as jest.MockedFunction<
+  typeof getCorruptionError
+>;
 const mockCaptureError = captureError as jest.MockedFunction<
   typeof captureError
 >;
@@ -49,6 +53,8 @@ const DATA_DAMAGE_NOTICE_PREF = "db_integrity_notice_shown";
 const PROBLEM = [
   "row 1 missing from index sqlite_autoindex_emergency_contacts_1",
 ];
+/** A corruption error the startup hit after the check (the file was kept). */
+const CORRUPT = "SQLITE_CORRUPT: database disk image is malformed";
 
 describe("reportDatabaseIntegrity", () => {
   let warn: jest.SpyInstance;
@@ -58,6 +64,7 @@ describe("reportDatabaseIntegrity", () => {
     mockPrefs.clear();
     mockPrefsBroken = false;
     mockFailure.mockReturnValue(null);
+    mockCorruption.mockReturnValue(null);
     warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
   });
 
@@ -128,6 +135,46 @@ describe("reportDatabaseIntegrity", () => {
 
     await expect(reportDatabaseIntegrity(true)).resolves.toBe(true);
     expect(mockCaptureError).toHaveBeenCalledTimes(1);
+  });
+
+  // Karl's second ruling (2026-12-02): the older recovery code that deleted
+  // the file on a corruption error now keeps it, and is reported and shown
+  // exactly like a failed check.
+  it("sends a startup corruption error to Sentry when crash reporting is on", async () => {
+    mockCorruption.mockReturnValue(CORRUPT);
+
+    await expect(reportDatabaseIntegrity(true)).resolves.toBe(true);
+
+    expect(mockCaptureError).toHaveBeenCalledWith(
+      new Error("SQLite database is corrupt"),
+      { corruption: CORRUPT },
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("logs a startup corruption error to the console when crash reporting is off", async () => {
+    mockCorruption.mockReturnValue(CORRUPT);
+
+    await expect(reportDatabaseIntegrity(false)).resolves.toBe(true);
+
+    expect(mockCaptureError).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      "[BugRout] SQLite database is corrupt:",
+      CORRUPT,
+    );
+  });
+
+  it("reports a failed check and a corruption error separately, under one notice", async () => {
+    mockFailure.mockReturnValue(PROBLEM);
+    mockCorruption.mockReturnValue(CORRUPT);
+
+    const launches = [
+      await reportDatabaseIntegrity(true),
+      await reportDatabaseIntegrity(true),
+    ];
+
+    expect(launches).toEqual([true, false]);
+    expect(mockCaptureError).toHaveBeenCalledTimes(4);
   });
 
   it("does not fail the launch when re-arming cannot write", async () => {

@@ -9,6 +9,10 @@
  * The first block runs the real `getDatabase()` against a real SQLite file
  * (Node's built-in `node:sqlite`) that has been damaged byte by byte, the way
  * flash storage damages it. The second covers the error branches with mocks.
+ * The third applies Karl's second ruling (same day) to the older recovery code,
+ * which deleted and recreated the file when a later startup step hit a
+ * corruption error: it runs from a damaged file through the report and the
+ * one-time notice decision, and checks the file is still there, unchanged.
  */
 
 /* eslint-disable security/detect-non-literal-fs-filename -- temp directories this test creates */
@@ -18,9 +22,11 @@ import path from "node:path";
 
 import type * as DatabaseNamespace from "@/db/database";
 import type * as PreferencesNamespace from "@/db/queries/preferences";
+import type * as IntegrityNamespace from "@/services/DatabaseIntegrity";
 
 type DatabaseModule = typeof DatabaseNamespace;
 type PreferencesModule = typeof PreferencesNamespace;
+type IntegrityModule = typeof IntegrityNamespace;
 
 /** The subset of `node:sqlite` these tests use. */
 interface NodeStatement {
@@ -51,6 +57,9 @@ jest.mock("@/platform/fileSystem", () => ({
   documentDirectory: "file:///docs/",
   deleteAsync: (filePath: string, options?: { idempotent?: boolean }) =>
     mockDeleteAsync(filePath, options),
+}));
+jest.mock("@/services/CrashReporting", () => ({
+  captureError: jest.fn(),
 }));
 jest.mock("@/platform/sqlite", () => ({
   openDatabaseAsync: (...args: unknown[]) =>
@@ -84,21 +93,26 @@ function asyncAdapter(database: NodeDatabase) {
   };
 }
 
-/** Load db/database and a query module fresh, sharing one module registry. */
+/** Load db/database and its consumers fresh, sharing one module registry. */
 function loadModules(): {
   database: DatabaseModule;
   preferences: PreferencesModule;
+  integrity: IntegrityModule;
 } {
   let database: DatabaseModule | undefined;
   let preferences: PreferencesModule | undefined;
+  let integrity: IntegrityModule | undefined;
   jest.isolateModules(() => {
     /* eslint-disable @typescript-eslint/no-require-imports -- isolateModules needs a require for fresh module state */
     database = require("@/db/database") as DatabaseModule;
     preferences = require("@/db/queries/preferences") as PreferencesModule;
+    integrity = require("@/services/DatabaseIntegrity") as IntegrityModule;
     /* eslint-enable @typescript-eslint/no-require-imports */
   });
-  if (!database || !preferences) throw new Error("failed to load modules");
-  return { database, preferences };
+  if (!database || !preferences || !integrity) {
+    throw new Error("failed to load modules");
+  }
+  return { database, preferences, integrity };
 }
 
 /** Serve the on-disk test file to the app's code, resetting the open count. */
@@ -134,6 +148,18 @@ function damageIndex(file: string, indexName: string, needle: string): void {
   fs.writeFileSync(file, bytes);
 }
 
+/**
+ * Zero the page-type byte of page 1, the root of `sqlite_schema`. The header
+ * still says SQLite, but the schema cannot be read, so creating the tables
+ * fails with "malformed database schema".
+ */
+function damageSchemaPage(file: string): void {
+  const bytes = fs.readFileSync(file);
+  // Page 1's b-tree header starts after the 100-byte file header.
+  bytes[100] = 0;
+  fs.writeFileSync(file, bytes);
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(console, "error").mockImplementation(() => undefined);
@@ -146,23 +172,23 @@ afterEach(() => {
   fs.rmSync(dbDir, { recursive: true, force: true });
 });
 
-describe("integrity check on a real SQLite file", () => {
-  /** A database with the app's schema and one emergency contact, closed. */
-  async function seededFile(): Promise<string> {
-    const file = path.join(dbDir, "bugrout.db");
-    serveRealFile(file);
-    const { database, preferences } = loadModules();
-    await database.getDatabase();
-    await preferences.upsertEmergencyContact({
-      id: "contact-mom",
-      name: "Mom",
-      phone: "555-0100",
-      sortOrder: 0,
-    });
-    await (await database.getDatabase()).closeAsync();
-    return file;
-  }
+/** A database with the app's schema and one emergency contact, closed. */
+async function seededFile(): Promise<string> {
+  const file = path.join(dbDir, "bugrout.db");
+  serveRealFile(file);
+  const { database, preferences } = loadModules();
+  await database.getDatabase();
+  await preferences.upsertEmergencyContact({
+    id: "contact-mom",
+    name: "Mom",
+    phone: "555-0100",
+    sortOrder: 0,
+  });
+  await (await database.getDatabase()).closeAsync();
+  return file;
+}
 
+describe("integrity check on a real SQLite file", () => {
   it("records nothing for a sound database", async () => {
     const file = await seededFile();
     serveRealFile(file);
@@ -269,5 +295,57 @@ describe("integrity check error branches", () => {
     expect(database.getIntegrityCheckFailure()).toEqual([
       "integrity_check returned no result",
     ]);
+  });
+});
+
+describe("a corruption error at startup keeps the file (#309)", () => {
+  /** In-memory fallback backed by real SQLite, so the rest of the launch runs. */
+  function serveMemory(): void {
+    mockOpenInMemoryDatabaseAsync.mockImplementation(() =>
+      Promise.resolve(asyncAdapter(new DatabaseSync(":memory:"))),
+    );
+  }
+
+  it("keeps a file whose schema is damaged, runs in memory, and reports it", async () => {
+    const file = await seededFile();
+    damageSchemaPage(file);
+    const before = fs.readFileSync(file);
+    serveRealFile(file);
+    serveMemory();
+
+    const { database, preferences, integrity } = loadModules();
+    await database.getDatabase();
+
+    expect(database.getCorruptionError()).toMatch(/malformed/);
+    expect(mockDeleteAsync).not.toHaveBeenCalled();
+    expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
+    expect(mockOpenInMemoryDatabaseAsync).toHaveBeenCalledTimes(1);
+    expect(fs.readFileSync(file).equals(before)).toBe(true);
+    // Degraded, not broken: the session's database works, starting empty.
+    await expect(preferences.getEmergencyContacts()).resolves.toEqual([]);
+
+    await expect(integrity.reportDatabaseIntegrity(false)).resolves.toBe(true);
+    expect(jest.mocked(console.warn)).toHaveBeenCalledWith(
+      "[BugRout] SQLite database is corrupt:",
+      expect.stringMatching(/malformed/),
+    );
+  });
+
+  it("leaves a file that is not a database untouched, and reports it", async () => {
+    const file = await seededFile();
+    fs.writeFileSync(file, Buffer.alloc(8192, "A"));
+    const before = fs.readFileSync(file);
+    serveRealFile(file);
+    serveMemory();
+
+    const { database, integrity } = loadModules();
+    await database.getDatabase();
+
+    expect(database.getCorruptionError()).toMatch(/not a database/);
+    expect(mockDeleteAsync).not.toHaveBeenCalled();
+    expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
+    expect(mockOpenInMemoryDatabaseAsync).toHaveBeenCalledTimes(1);
+    expect(fs.readFileSync(file).equals(before)).toBe(true);
+    await expect(integrity.reportDatabaseIntegrity(false)).resolves.toBe(true);
   });
 });

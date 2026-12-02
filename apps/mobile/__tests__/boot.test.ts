@@ -28,6 +28,7 @@ import { useSettingsStore } from "@/stores/useSettingsStore";
 jest.mock("@/db/database", () => ({
   getDatabase: jest.fn().mockResolvedValue({}),
   getIntegrityCheckFailure: jest.fn().mockReturnValue(null),
+  getCorruptionError: jest.fn().mockReturnValue(null),
 }));
 jest.mock("@/db/queries/preferences", () => ({
   getPreference: jest.fn().mockResolvedValue(null),

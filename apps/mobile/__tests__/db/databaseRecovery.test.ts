@@ -1,16 +1,17 @@
 /**
- * Database init recovery must never delete user data on a transient error.
+ * Database init recovery must never delete user data (#309).
  *
- * The recovery path deletes bugrout.db — scenarios, contacts, settings and the
- * downloaded-maps index. It was dormant while `documentDirectory` was a mock
- * path; with the real path it is live, so what triggers it matters.
+ * bugrout.db holds scenarios, contacts, settings and the downloaded-maps
+ * index. Recovery used to delete it and its WAL files on a corruption error
+ * and recreate it empty; Karl's ruling (2026-12-02) is that a damaged file is
+ * kept and reported, and the app runs degraded. `deleteAsync` stays mocked so
+ * any route back to deleting is caught.
  */
 
 import type * as DatabaseNamespace from "@/db/database";
 
 type DatabaseModule = typeof DatabaseNamespace;
 
-const DOCS = "file:///docs/";
 const mockDeleteAsync = jest.fn(
   (_path: string, _options?: { idempotent?: boolean }) => Promise.resolve(),
 );
@@ -78,38 +79,52 @@ describe("getDatabase recovery", () => {
     expect(mockDeleteAsync).not.toHaveBeenCalled();
   });
 
-  it("deletes the database and its WAL files when the file is corrupt", async () => {
+  it("keeps a file whose schema cannot be read, and runs this session in memory", async () => {
     const database = failingOnce(
       new Error("SQLITE_CORRUPT: database disk image is malformed"),
     );
-    mockOpenDatabaseAsync.mockResolvedValue(database);
+    const closeAsync = jest.fn(() => Promise.resolve());
+    const memory = { execAsync: jest.fn(() => Promise.resolve()) };
+    mockOpenDatabaseAsync.mockResolvedValue({ ...database, closeAsync });
+    mockOpenInMemoryDatabaseAsync.mockResolvedValue(memory);
 
-    await expect(loadDatabase().getDatabase()).resolves.toBe(database);
+    const mod = loadDatabase();
+    await expect(mod.getDatabase()).resolves.toBe(memory);
 
-    const deleted = mockDeleteAsync.mock.calls.map(([path]) => path);
-    expect(deleted).toEqual([
-      `${DOCS}SQLite/bugrout.db`,
-      `${DOCS}SQLite/bugrout.db-wal`,
-      `${DOCS}SQLite/bugrout.db-shm`,
-    ]);
+    expect(mockDeleteAsync).not.toHaveBeenCalled();
+    expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
+    expect(closeAsync).toHaveBeenCalledTimes(1);
+    expect(mod.getCorruptionError()).toMatch(/SQLITE_CORRUPT/);
   });
 
   // #299: the shim no longer swallows open failures, so they reach here.
-  it("deletes a corrupt file that fails to open, then reopens it", async () => {
-    const database = {
-      execAsync: jest.fn(() => Promise.resolve()),
-      getAllAsync: jest.fn(integrityOk),
-    };
-    mockOpenDatabaseAsync
-      .mockRejectedValueOnce(new Error("SQLITE_NOTADB: file is not a database"))
-      .mockResolvedValueOnce(database);
+  it("keeps a corrupt file that fails to open, and runs this session in memory", async () => {
+    const memory = { execAsync: jest.fn(() => Promise.resolve()) };
+    mockOpenDatabaseAsync.mockRejectedValue(
+      new Error("SQLITE_NOTADB: file is not a database"),
+    );
+    mockOpenInMemoryDatabaseAsync.mockResolvedValue(memory);
 
-    await expect(loadDatabase().getDatabase()).resolves.toBe(database);
+    const mod = loadDatabase();
+    await expect(mod.getDatabase()).resolves.toBe(memory);
 
-    expect(mockDeleteAsync).toHaveBeenCalledWith(`${DOCS}SQLite/bugrout.db`, {
-      idempotent: true,
-    });
-    expect(mockOpenInMemoryDatabaseAsync).not.toHaveBeenCalled();
+    expect(mockDeleteAsync).not.toHaveBeenCalled();
+    // No retry: the damage is on disk, and reopening it changes nothing.
+    expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
+    expect(mod.getCorruptionError()).toBe(
+      "SQLITE_NOTADB: file is not a database",
+    );
+  });
+
+  it("records no corruption for a transient failure", async () => {
+    mockOpenDatabaseAsync.mockResolvedValue(
+      failingOnce(new Error("database is locked")),
+    );
+
+    const mod = loadDatabase();
+    await mod.getDatabase();
+
+    expect(mod.getCorruptionError()).toBeNull();
   });
 
   it("falls back to an in-memory database, not a second file, when opening keeps failing", async () => {

@@ -1,9 +1,11 @@
 /**
- * What happens when the database integrity check fails (#309).
+ * What happens when the database is found damaged (#309).
  *
  * `db/database.ts` runs `PRAGMA integrity_check` when it opens the file and
- * records any problems. This module acts on that record, and only ever
- * reports: it never deletes, drops or recreates the database. The file holds
+ * records any problems, and it records a corruption error that stops the open
+ * (keeping the file and running this session in memory). This module acts on
+ * both records the same way, and only ever reports: it never deletes, drops
+ * or recreates the database. The file holds
  * the user's evacuation plans, emergency contacts and settings, and a damaged
  * index costs far less than losing all of them the night they are needed.
  *
@@ -19,7 +21,7 @@
 
 import { Alert } from "react-native";
 
-import { getIntegrityCheckFailure } from "@/db/database";
+import { getCorruptionError, getIntegrityCheckFailure } from "@/db/database";
 import { getPreference, setPreference } from "@/db/queries/preferences";
 import { captureError } from "@/services/CrashReporting";
 
@@ -27,7 +29,33 @@ import { captureError } from "@/services/CrashReporting";
 const DATA_DAMAGE_NOTICE_PREF = "db_integrity_notice_shown";
 
 /**
- * Report a failed integrity check, and decide whether the user should be told.
+ * Send one damage report to Sentry when it is active, otherwise the console.
+ *
+ * @param crashReportingActive - Whether Sentry was initialised.
+ * @param message - What was found.
+ * @param context - SQLite's own report: pages, tables and indexes, or an
+ *   error message, never row contents.
+ */
+function reportDamage(
+  crashReportingActive: boolean,
+  message: string,
+  context: Record<string, unknown>,
+): void {
+  const error = new Error(message);
+  if (crashReportingActive) {
+    captureError(error, context);
+  } else {
+    console.warn(`[BugRout] ${error.message}:`, Object.values(context)[0]);
+  }
+}
+
+/**
+ * Report a damaged database (a failed integrity check, a corruption error at
+ * startup, or both), and decide whether the user should be told.
+ *
+ * A session that runs in memory after a corruption error cannot store that
+ * the notice was shown, so the notice comes back each launch until the file
+ * opens again. Repeating it beats losing it.
  *
  * Call once per launch, after crash reporting has been initialised.
  *
@@ -40,8 +68,9 @@ export async function reportDatabaseIntegrity(
   crashReportingActive: boolean,
 ): Promise<boolean> {
   const problems = getIntegrityCheckFailure();
+  const corruption = getCorruptionError();
 
-  if (problems === null) {
+  if (problems === null && corruption === null) {
     // Sound again (or never damaged): re-arm the notice for any future damage.
     try {
       if ((await getPreference(DATA_DAMAGE_NOTICE_PREF)) === "true") {
@@ -55,12 +84,15 @@ export async function reportDatabaseIntegrity(
 
   // Report before touching the database again: the reads below can fail on
   // the very file that just failed its check.
-  const error = new Error("SQLite integrity_check failed");
-  if (crashReportingActive) {
-    // SQLite's report names pages, tables and indexes, never row contents.
-    captureError(error, { integrityCheck: problems });
-  } else {
-    console.warn(`[BugRout] ${error.message}:`, problems);
+  if (problems !== null) {
+    reportDamage(crashReportingActive, "SQLite integrity_check failed", {
+      integrityCheck: problems,
+    });
+  }
+  if (corruption !== null) {
+    reportDamage(crashReportingActive, "SQLite database is corrupt", {
+      corruption,
+    });
   }
 
   try {

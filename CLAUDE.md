@@ -248,9 +248,11 @@ Key service modules (`services/` directory):
 Database (`db/` directory):
 
 - `database.ts` — SQLite init with WAL mode via expo-sqlite (mock fallback on
-  web). Reads `PRAGMA integrity_check`; a failed check is reported and shown to
-  the user once (`services/DatabaseIntegrity.ts`), and never deletes the file
-  (#309)
+  web). Reads `PRAGMA integrity_check`; a failed check, or a corruption error
+  that stops the open, is reported and shown to the user once
+  (`services/DatabaseIntegrity.ts`). Neither deletes the file (#309): a file
+  that cannot be read is left on disk and the session runs on an in-memory
+  database
 - `schema.ts` — 9 tables: regions, destinations, threats, resources, scenarios,
   saved destinations, contacts, preferences, downloads
 - `queries/` — Type-safe query functions for each table
