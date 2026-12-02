@@ -135,8 +135,8 @@ export function secureRandomUUID(): string {
  * for throwaway local identifiers (list keys, in-memory row ids).
  *
  * The `unsafe` prefix is load-bearing: the Semgrep rule
- * `bugrout-no-insecure-random-token` exempts generators named `unsafe*` /
- * `insecure*` and flags every other `Math.random()` in a token/id path. Keep
+ * `bugrout-no-insecure-random-token` exempts functions named `unsafe*` /
+ * `insecure*` and flags every other `Math.random()` in the scanned tree. Keep
  * the prefix if you rename this.
  */
 export function unsafeRandomId(): string {

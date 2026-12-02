@@ -13,11 +13,13 @@
  * Tapping a destination routes to it and opens the route preview, whose Go is
  * the third tap from launch: Bug Out → destination → Go (spec §7.2, #197). A
  * pin dropped on the map arrives already selected; "Preview route" routes it.
+ * The pin comes through the map store, never through route params, because
+ * route params are also a `bugrout://destination` deep link (#307).
  */
 
 /* eslint-disable max-lines, max-lines-per-function, complexity -- pre-existing oversized destination picker with inline search/scenario/recent list rendering; tracked in docs/tech-debt.md (decompose destination picker) */
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter } from "expo-router";
 import { useState, useCallback, useEffect } from "react";
 import {
   StyleSheet,
@@ -51,8 +53,9 @@ import {
   searchDestinations,
   SearchSupersededError,
 } from "@/services/geocoding/Geocoder";
+import { useMapStore } from "@/stores/useMapStore";
 import { useScenarioStore } from "@/stores/useScenarioStore";
-import { placeKey, pointFromStrings } from "@/utils/geo";
+import { placeKey } from "@/utils/geo";
 
 import type { LatLng, Scenario } from "@bugrout/shared";
 
@@ -79,7 +82,8 @@ const RECENTS_FETCHED = RECENTS_SHOWN + 3 + MAX_SAVED_DESTINATIONS;
 /** Destination picker offering scenarios, address search, and recent destinations. */
 function DestinationScreen(): React.JSX.Element {
   const router = useRouter();
-  const params = useLocalSearchParams<{ pinLat?: string; pinLng?: string }>();
+  const droppedPin = useMapStore((s) => s.droppedPin);
+  const setDroppedPin = useMapStore((s) => s.setDroppedPin);
   const { scenarios } = useScenarioStore();
   const { position, getPosition, error: locationError } = useLocation(false);
   const { calculateRoute, calculateRouteWithStops } = useRoute();
@@ -121,17 +125,20 @@ function DestinationScreen(): React.JSX.Element {
       .catch((err: unknown) => {
         console.error("Failed to load saved destinations", err);
       });
+  }, [getPosition]);
 
-    // Auto-select pin dropped from map
-    // The params are also reachable as a bugrout:// deep link, so they are
-    // outside input: parseFloat accepted "39abc", "Infinity" and lat 1e9 (#307).
-    const pin = pointFromStrings(params.pinLat, params.pinLng);
-    if (pin) {
-      const label = `Map pin (${pin.lat.toFixed(4)}, ${pin.lng.toFixed(4)})`;
-      setSelectedDest(pin);
-      setPinDest({ dest: pin, label });
-    }
-  }, [getPosition, params.pinLat, params.pinLng]);
+  // Auto-select a pin dropped on the map. Only an in-app tap sets it: the
+  // picker no longer reads pinLat/pinLng, so a crafted
+  // bugrout://destination?pinLat=… link opens an empty picker (#307).
+  // Consumed once, so the next Bug Out does not reopen with a stale pin.
+  useEffect(() => {
+    if (!droppedPin) return;
+    const pin = droppedPin;
+    setDroppedPin(null);
+    const label = `Map pin (${pin.lat.toFixed(4)}, ${pin.lng.toFixed(4)})`;
+    setSelectedDest(pin);
+    setPinDest({ dest: pin, label });
+  }, [droppedPin, setDroppedPin]);
 
   /**
    * Typing sends nothing. Nominatim's usage policy lists client-side

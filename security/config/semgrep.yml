@@ -15,7 +15,8 @@
 # Rule sources, passed as --config.
 configs:
   # Repository-local rules. Currently bugrout-no-insecure-random-token (#85),
-  # which forbids Math.random() in token/id paths.
+  # which forbids Math.random() outside functions named unsafe*/insecure*
+  # (#308). Each rule's fixture runs under `pnpm run security:semgrep:test`.
   - .semgrep/rules
   - p/typescript
   - p/react
