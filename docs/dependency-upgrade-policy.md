@@ -273,6 +273,13 @@ resolve 14.0.3 through their own links; `pnpm run doctor` passes 18/18;
 file-walking these packages do still finds the same files. Retire the entry when
 an Expo SDK declares glob 14 itself.
 
+The floor has since moved within 14.x, which crosses no major and needs no new
+approval. GHSA-qxr8-q827-836c (`ignore` patterns skip the `braceExpandMax`
+limit, `>=13.0.5 <14.0.6`, published 2026-12-01) covers 14.0.3 (#396), so the
+entry is now `glob@>=9 <14.0.6` → `>=14.0.6 <15`, and every consumer resolves
+14.0.6. glob 14.0.6 declares `minimatch@^11.0.5`, so its own copy of minimatch
+moves to 11.0.9.
+
 **A second entry crosses a major on purpose: `minimatch`.** GHSA-g3hv-75wg-m249
 (globparts amplification) covers minimatch 7.0.0 up to the fix in 11.0.1 with no
 9.x or 10.x backport, so `minimatch@>=7 <11.0.1` → `>=11.0.1 <12` moves every
@@ -640,10 +647,9 @@ because they retire on different signals:
    exists; `osv-scanner.toml` records how each one left. `sprintf-js`
    (GHSA-hp3w-g68c-fv3c) is in this case too, reached through `argparse` in
    Jest's coverage config loading; it is moderate, below the `pnpm audit` gate,
-   so it needs no `ignoreGhsas` entry. `deepmerge` (GHSA-gcqx-w48m-w2h4) is the
-   one osv-scanner entry in this case: 4.3.1 is the latest release and is
-   affected, and its consumers (`@expo/config`, `jest-config`) merge only this
-   repository's own config files. See
+   so it needs no `ignoreGhsas` entry. `deepmerge` (GHSA-gcqx-w48m-w2h4) was the
+   last osv-scanner entry in this case; the advisory was withdrawn upstream on
+   2026-11-16 and the entry was removed in #396. See
    [`image-size`](#image-size--how-an-unfixed-advisory-retired) below for how an
    entry in this case retires.
 2. **A fixed version exists but is structurally unreachable** — pinning it
