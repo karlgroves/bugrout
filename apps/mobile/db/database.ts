@@ -12,6 +12,15 @@
  * - If every attempt fails, runs on an in-memory SQLite database for the
  *   session (`isUsingInMemoryDatabase()` reports it)
  * - All queries are wrapped in try/catch at the caller level
+ *
+ * Integrity check (#309):
+ * - `PRAGMA integrity_check` runs on the first open of the file, and its
+ *   result is now read. A check that reports problems is recorded for
+ *   `getIntegrityCheckFailure()` and the database is opened as usual. It is
+ *   never deleted or recreated for this: the file holds the user's plans,
+ *   contacts and settings, and a damaged index is far less harmful than an
+ *   empty database. `services/DatabaseIntegrity.ts` reports it and shows the
+ *   user a one-time notice
  */
 
 import { deleteAsync, documentDirectory } from "@/platform/fileSystem";
@@ -30,6 +39,10 @@ const DB_NAME = "bugrout.db";
 let db: SQLiteDatabase | null = null;
 let initAttempts = 0;
 const MAX_INIT_ATTEMPTS = 2;
+let integrityFailure: string[] | null = null;
+
+/** Most problem lines kept from a failed check; SQLite can list hundreds. */
+const MAX_INTEGRITY_LINES = 10;
 
 /**
  * Get or initialize the database connection.
@@ -44,8 +57,7 @@ export async function getDatabase(): Promise<SQLiteDatabase> {
 
     if (!isUsingMockDatabase()) {
       await db.execAsync("PRAGMA journal_mode = WAL;");
-      // Integrity check on first open
-      await db.execAsync("PRAGMA integrity_check;");
+      integrityFailure = await runIntegrityCheck(db);
     }
 
     await db.execAsync(CREATE_TABLES_SQL);
@@ -81,6 +93,54 @@ export async function getDatabase(): Promise<SQLiteDatabase> {
     await db.execAsync(CREATE_TABLES_SQL);
     return db;
   }
+}
+
+/**
+ * The problems `PRAGMA integrity_check` reported when the database was opened,
+ * or `null` when it passed (or did not run: web, Expo Go, the in-memory
+ * fallback).
+ *
+ * @returns Up to {@link MAX_INTEGRITY_LINES} lines of SQLite's report.
+ */
+export function getIntegrityCheckFailure(): string[] | null {
+  return integrityFailure;
+}
+
+/**
+ * Run `PRAGMA integrity_check` and read what it says.
+ *
+ * The check returns rows rather than throwing: a single `ok` row when the file
+ * is sound, otherwise one row per problem. It used to run through `execAsync`,
+ * which discards rows, so a failed check was indistinguishable from a passed
+ * one and the full read of the file it costs on every launch bought nothing.
+ *
+ * A check that throws a corruption error counts as a failed check, and is
+ * reported rather than handed to the recovery ladder, which would delete the
+ * file. Any other error (a lock, a full disk) is rethrown, so the existing
+ * retry handles it as before.
+ *
+ * @param database - The just-opened database.
+ * @returns The problem lines, or `null` when the check passed.
+ */
+async function runIntegrityCheck(
+  database: SQLiteDatabase,
+): Promise<string[] | null> {
+  let rows: Record<string, unknown>[];
+  try {
+    rows = await database.getAllAsync<Record<string, unknown>>(
+      "PRAGMA integrity_check;",
+    );
+  } catch (error) {
+    if (!isCorruptionError(error)) throw error;
+    return [error instanceof Error ? error.message : String(error)];
+  }
+
+  const lines = rows.map((row) => String(Object.values(row)[0]));
+  if (lines.length === 1 && lines[0] === "ok") return null;
+  // No rows at all is not a pass either: the check always answers.
+  return lines.length > 0
+    ? lines.slice(0, MAX_INTEGRITY_LINES)
+    : ["integrity_check returned no result"];
 }
 
 /**

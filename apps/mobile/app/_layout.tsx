@@ -9,6 +9,7 @@ import "react-native-reanimated";
 
 import { useConnectivityTracking } from "@/hooks/useConnectivityTracking";
 import { bootstrap, type BootstrapResult } from "@/services/AppBootstrap";
+import { showDataDamageNotice } from "@/services/DatabaseIntegrity";
 
 export { ErrorBoundary } from "expo-router";
 
@@ -101,7 +102,10 @@ export default function RootLayout(): React.JSX.Element | null {
     // Splash stays up until the routing decision is made, so first-launch users
     // never see a flash of the map before the disclaimer.
     void SplashScreen.hideAsync();
-  }, [bootstrapped, navReady, needsOnboarding, router]);
+    // Once, here, because this effect runs once: bootstrap already recorded
+    // that it was shown, so later launches stay quiet until the data changes.
+    if (bootResult?.dataDamageNotice) showDataDamageNotice();
+  }, [bootstrapped, navReady, needsOnboarding, router, bootResult]);
 
   if (!loaded || !bootstrapped) {
     return null;

@@ -257,15 +257,17 @@ export function scrubBreadcrumb(
  * Both conditions are required, and the opt-in defaults to off.
  *
  * @param optIn - Whether the user has agreed to send crash reports.
+ * @returns Whether Sentry was initialised, so reports can reach it. Callers
+ *   that must not lose a report fall back to the console when it is `false`.
  */
-export function initCrashReporting(optIn: boolean): void {
+export function initCrashReporting(optIn: boolean): boolean {
   if (!optIn) {
     // No consent — nothing is initialised, so nothing can be sent.
-    return;
+    return false;
   }
   if (SENTRY_DSN === "YOUR_SENTRY_DSN") {
     // DSN not configured — skip initialization
-    return;
+    return false;
   }
 
   Sentry.init({
@@ -279,6 +281,7 @@ export function initCrashReporting(optIn: boolean): void {
     beforeSendTransaction: scrubEvent,
     beforeBreadcrumb: scrubBreadcrumb,
   });
+  return true;
 }
 
 /**

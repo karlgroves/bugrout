@@ -29,10 +29,14 @@ jest.mock("@/platform/sqlite", () => ({
   isUsingMockDatabase: () => false,
 }));
 
+/** The integrity check's answer for a sound file (#309). */
+const integrityOk = () => Promise.resolve([{ integrity_check: "ok" }]);
+
 /** A database whose first `execAsync` call rejects with `error`, then works. */
 function failingOnce(error: Error) {
   let failed = false;
   return {
+    getAllAsync: jest.fn(integrityOk),
     execAsync: jest.fn(() => {
       if (!failed) {
         failed = true;
@@ -92,7 +96,10 @@ describe("getDatabase recovery", () => {
 
   // #299: the shim no longer swallows open failures, so they reach here.
   it("deletes a corrupt file that fails to open, then reopens it", async () => {
-    const database = { execAsync: jest.fn(() => Promise.resolve()) };
+    const database = {
+      execAsync: jest.fn(() => Promise.resolve()),
+      getAllAsync: jest.fn(integrityOk),
+    };
     mockOpenDatabaseAsync
       .mockRejectedValueOnce(new Error("SQLITE_NOTADB: file is not a database"))
       .mockResolvedValueOnce(database);
