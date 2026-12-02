@@ -1,8 +1,8 @@
 # Local Semgrep rules for BugRout.
 #
-# Loaded via `--config .semgrep/rules` in BOTH the `security:semgrep` script in
-# package.json and the Semgrep job in .github/workflows/security.yml. Those two
-# invocations must stay in sync.
+# Loaded via `--config .semgrep/rules` from security/config/semgrep.yml, which
+# security/scripts/semgrep.mjs reads for both `pnpm run security:semgrep` and
+# the Semgrep job in .github/workflows/security.yml.
 
 rules:
   - id: bugrout-no-insecure-random-token
@@ -42,16 +42,39 @@ rules:
     # site. A shape the exemption does not recognise is reported, not skipped:
     # the rule fails closed.
     #
+    # "Every Math.random()" means every way of reaching it, not only a direct
+    # call: passing it as a value (`Array.from({ length }, Math.random)`),
+    # aliasing it (`const r = Math.random`), destructuring it out of Math,
+    # computed access (`Math["random"]()`) and a qualified global
+    # (`globalThis.Math.random()`) are all findings. Each source is matched
+    # once, so a call reports one finding, not two.
+    #
     # Semgrep anchors metavariable-regex at the start of the bound text, so
     # `^(?i:unsafe|insecure)` is a prefix match on the name.
     #
     # Pinned by `semgrep --test .semgrep/rules` against insecure-random.ts in
     # this directory (pnpm run security:semgrep:test).
     patterns:
-      - pattern: Math.random(...)
+      # The source list appears twice, here and inside pattern-not, because
+      # Semgrep resolves no YAML anchors in a rule. Keep the two identical.
+      - pattern-either:
+          - pattern: Math.random
+          - pattern: $GLOBAL.Math.random
+          - pattern: Math["random"]
+          - pattern: |
+              const {..., random, ...} = Math
+          - pattern: |
+              const {..., random: $ALIAS, ...} = Math
       - pattern-not:
           patterns:
-            - pattern: Math.random(...)
+            - pattern-either:
+                - pattern: Math.random
+                - pattern: $GLOBAL.Math.random
+                - pattern: Math["random"]
+                - pattern: |
+                    const {..., random, ...} = Math
+                - pattern: |
+                    const {..., random: $ALIAS, ...} = Math
             - pattern-either:
                 - pattern-inside: |
                     function $NAME(...) { ... }

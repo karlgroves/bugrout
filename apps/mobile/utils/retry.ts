@@ -33,7 +33,7 @@ const DEFAULT_OPTIONS: Required<Omit<RetryOptions, "signal" | "retryIf">> = {
  * `Math.random()` is fine here: jitter only spreads retries out, and nobody
  * gains from predicting it. The `unsafe` prefix is what the Semgrep rule
  * `bugrout-no-insecure-random-token` exempts; it flags every other
- * `Math.random()` in the app.
+ * `Math.random()` in the scanned tree.
  */
 function unsafeJitter(maxMs: number): number {
   return Math.random() * maxMs;

@@ -56,6 +56,33 @@ export const literal = {
   },
 };
 
+// Reaching Math.random without calling it at that site. Each is a finding.
+// ruleid: bugrout-no-insecure-random-token
+export const sampled = Array.from({ length: 4 }, Math.random);
+
+// ruleid: bugrout-no-insecure-random-token
+const rand = Math.random;
+export const viaAlias = rand();
+
+// ruleid: bugrout-no-insecure-random-token
+const { random } = Math;
+export const viaDestructure = random();
+
+// ruleid: bugrout-no-insecure-random-token
+const { random: renamed } = Math;
+export const viaRename = renamed();
+
+// ruleid: bugrout-no-insecure-random-token
+export const viaComputed = Math["random"]();
+
+// ruleid: bugrout-no-insecure-random-token
+export const viaGlobal = globalThis.Math.random();
+
+export function unsafeSample(): number[] {
+  // ok: bugrout-no-insecure-random-token
+  return Array.from({ length: 4 }, Math.random);
+}
+
 // The shape of unsafeRandomId() in apps/mobile/platform/crypto.ts: the call
 // sits in an anonymous callback inside the declared-unsafe function.
 export function unsafeRandomId(): string {
