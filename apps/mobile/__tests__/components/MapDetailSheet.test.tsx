@@ -121,6 +121,10 @@ describe("MapDetailSheet", () => {
     expect(backdrop.props.importantForAccessibility).toBe(
       "no-hide-descendants",
     );
+    // The two props above are native-only; react-native-web would otherwise
+    // render the backdrop as an unnamed tab stop ahead of the card.
+    expect(backdrop.props["aria-hidden"]).toBe(true);
+    expect(backdrop.props.tabIndex).toBe(-1);
   });
 
   it("renders nothing when not visible", async () => {

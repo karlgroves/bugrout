@@ -33,7 +33,9 @@ PROTOBUF_COMMIT="4a2aef570deb2bfb8927426558701e8bfc26f2a4"
 LZ4_COMMIT="5ff839680134437dbf4678f3d0c7b371d84f4964"
 
 # Fail, and remove the clone so the next run fetches again rather than reading
-# it as "already present", when a clone is not at its pinned commit.
+# it as "already present", when a clone is not at its pinned commit. A clone
+# that is already present is checked too: one left by an earlier version, or
+# from before these pins, would otherwise be built from unchecked.
 verify_commit() {
   local dir="$1" expected="$2" actual
   actual="$(git -C "$dir" rev-parse HEAD)"
@@ -60,6 +62,7 @@ if [[ ! -d "valhalla" ]]; then
   cd ..
 else
   echo "Valhalla already present."
+  verify_commit valhalla "$VALHALLA_COMMIT"
 fi
 
 # --- Boost (headers only) ---
@@ -101,6 +104,7 @@ if [[ ! -d "protobuf" ]]; then
   cd ..
 else
   echo "Protobuf already present."
+  verify_commit protobuf "$PROTOBUF_COMMIT"
 fi
 
 # --- LZ4 ---
@@ -111,6 +115,7 @@ if [[ ! -d "lz4" ]]; then
   verify_commit lz4 "$LZ4_COMMIT"
 else
   echo "LZ4 already present."
+  verify_commit lz4 "$LZ4_COMMIT"
 fi
 
 echo ""

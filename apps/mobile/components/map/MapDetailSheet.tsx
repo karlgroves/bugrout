@@ -72,13 +72,19 @@ export function MapDetailSheet({
     >
       <View style={styles.overlay}>
         {/* Hidden from screen readers: the labelled Close button is the
-            accessible way out, and an unnamed second button would be noise. */}
+            accessible way out, and an unnamed second button would be noise.
+            accessible and importantForAccessibility do nothing on web, where
+            react-native-web renders a Pressable as a tab stop; tabIndex and
+            aria-hidden keep it out of the keyboard and screen-reader order
+            there too. */}
         <Pressable
           testID="map-detail-sheet-backdrop"
           style={styles.backdrop}
           onPress={onClose}
           accessible={false}
           importantForAccessibility="no-hide-descendants"
+          aria-hidden
+          tabIndex={-1}
         />
         <View
           style={capHeight ? [styles.card, styles.cardCapped] : styles.card}
