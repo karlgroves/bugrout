@@ -44,6 +44,14 @@ jobs:
       - name: Install Semgrep
         run: pipx install semgrep==1.182.1
 
+      # The repository-local rules carry their own fixtures
+      # (.semgrep/rules/<rule>.ts, `ruleid:` / `ok:` annotations). A rule that
+      # stops matching what it should, or starts matching what it exempts,
+      # fails here rather than reporting a clean scan (#308). Same command as
+      # `pnpm run security:semgrep:test`.
+      - name: Test local rules
+        run: semgrep --test --metrics=off .semgrep/rules
+
       # Rule selection lives in security/config/semgrep.yml and is applied by
       # security/scripts/semgrep.mjs, which `pnpm run security:semgrep` also
       # calls. The argument list used to be spelled out here and in

@@ -16,10 +16,11 @@ bash scripts/bootstrap.sh
 Then:
 
 ```bash
-pnpm run security          # audit, OSV, secrets, tests, Trivy fs, IaC
-pnpm run security:semgrep  # SAST
-pnpm run security:tests    # the security/tests/ regression suite
-pnpm run check:all         # everything, including the above
+pnpm run security               # audit, OSV, secrets, tests, Trivy fs, IaC
+pnpm run security:semgrep       # SAST
+pnpm run security:semgrep:test  # the local Semgrep rules against their fixtures
+pnpm run security:tests         # the security/tests/ regression suite
+pnpm run check:all              # everything, including the above
 ```
 
 `pnpm run security:tests` is **not** part of `pnpm run check`, so neither
