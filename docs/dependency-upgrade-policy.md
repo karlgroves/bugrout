@@ -277,8 +277,8 @@ The floor has since moved within 14.x, which crosses no major and needs no new
 approval. GHSA-qxr8-q827-836c (`ignore` patterns skip the `braceExpandMax`
 limit, `>=13.0.5 <14.0.6`, published 2026-12-01) covers 14.0.3 (#396), so the
 entry is now `glob@>=9 <14.0.6` → `>=14.0.6 <15`, and every consumer resolves
-14.0.6. glob 14.0.6 declares `minimatch@^11.0.5`, so its own copy of minimatch
-moves to 11.0.9.
+14.0.6. glob 14.0.6 declares `minimatch@^11.0.5`, which the `minimatch` floor
+below (11.0.8, #398) already satisfies, so glob's own copy stays on 11.0.9.
 
 **A second entry crosses a major on purpose: `minimatch`.** GHSA-g3hv-75wg-m249
 (globparts amplification) covers minimatch 7.0.0 up to the fix in 11.0.1 with no
