@@ -1,4 +1,6 @@
+import { RouteUnavailableError } from "@/services/routing/RouteUnavailable";
 import {
+  MAX_AVOIDANCE_RINGS,
   threatsToAvoidancePolygons,
   routeIntersectsThreat,
 } from "@/services/routing/ThreatAvoidance";
@@ -112,5 +114,49 @@ describe("routeIntersectsThreat", () => {
   it("detects a route through the second part of a MultiPolygon", () => {
     const route = [{ lat: 37.7, lng: -121.3 }]; // inside secondPart only
     expect(routeIntersectsThreat(route, multiPartFire)).toBe(true);
+  });
+});
+
+/** A fire whose MultiPolygon holds `parts` copies of `squarePolygon`. */
+function fireWithParts(parts: number): ThreatZone {
+  return {
+    ...multiPartFire,
+    id: `parts-${String(parts)}`,
+    geometry: {
+      type: "MultiPolygon",
+      coordinates: Array.from({ length: parts }, () => squarePolygon),
+    },
+  };
+}
+
+describe("threatsToAvoidancePolygons ring cap (#305)", () => {
+  it("routes around every part up to the cap", () => {
+    expect(
+      threatsToAvoidancePolygons([fireWithParts(MAX_AVOIDANCE_RINGS)]),
+    ).toHaveLength(MAX_AVOIDANCE_RINGS);
+  });
+
+  it("refuses past the cap rather than dropping threats", () => {
+    let thrown: unknown;
+    try {
+      threatsToAvoidancePolygons([
+        fireWithParts(MAX_AVOIDANCE_RINGS),
+        makeThreat("flood", squarePolygon),
+      ]);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(RouteUnavailableError);
+    expect((thrown as RouteUnavailableError).reason).toBe("too_many_threats");
+  });
+
+  it("does not count weather zones, which are never avoided", () => {
+    const weather = { ...fireWithParts(MAX_AVOIDANCE_RINGS), type: "weather" };
+    expect(
+      threatsToAvoidancePolygons([
+        weather as ThreatZone,
+        makeThreat("flood", squarePolygon),
+      ]),
+    ).toHaveLength(1);
   });
 });

@@ -12,6 +12,7 @@ import * as AvoidanceBudget from "@/services/routing/AvoidanceBudget";
 import { calculateSmartRoute } from "@/services/routing/RouteEngine";
 import {
   countUnreadableThreats,
+  MAX_AVOIDANCE_RINGS,
   withUnavoidedThreats,
 } from "@/services/routing/ThreatAvoidance";
 import {
@@ -263,6 +264,29 @@ describe("calculateSmartRoute", () => {
     const route = await calculateSmartRoute(BALTIMORE, ANNAPOLIS);
 
     expect(route).not.toHaveProperty("unavoidedThreats");
+  });
+
+  it("refuses past the ring cap instead of routing around a subset (#305)", async () => {
+    const square = FAR_AWAY.coordinates;
+    useThreatStore.setState({
+      threatZones: [
+        zone("many", "wildfire", {
+          type: "MultiPolygon",
+          coordinates: Array.from(
+            { length: MAX_AVOIDANCE_RINGS + 1 },
+            () => square,
+          ),
+        }),
+      ],
+    });
+
+    await expect(
+      calculateSmartRoute(BALTIMORE, ANNAPOLIS),
+    ).rejects.toMatchObject({
+      name: "RouteUnavailableError",
+      reason: "too_many_threats",
+    });
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it("carries nothing when the driver turned avoidance off", async () => {
