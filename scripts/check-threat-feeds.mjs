@@ -65,6 +65,11 @@ const TIMEOUT_MS = 30000;
  * `urlConst` is the `const` whose string literal holds the query URL. Reading
  * it from the source keeps this check honest: it tests the URL the app uses,
  * not a second copy that can quietly disagree.
+ *
+ * Only this repository's feeds belong here. The alert-aggregator worker's
+ * copy of the wildfire feed moved to AFixt/bugrout-server with the rest of
+ * the server side (#387); listing its old path made every run exit 2 on a
+ * missing file, so the check could never pass (#336).
  */
 const FEEDS = [
   {
@@ -76,18 +81,6 @@ const FEEDS = [
       "services",
       "threats",
       "USFSService.ts",
-    ),
-    urlConst: "NIFC_URL",
-  },
-  {
-    name: "USFS/NIFC wildfire perimeters (alert-aggregator worker)",
-    source: join(
-      ROOT,
-      "backend",
-      "workers",
-      "alert-aggregator",
-      "src",
-      "index.ts",
     ),
     urlConst: "NIFC_URL",
   },
