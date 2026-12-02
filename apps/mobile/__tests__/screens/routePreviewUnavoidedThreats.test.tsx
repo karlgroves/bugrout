@@ -130,8 +130,8 @@ describe("the route preview", () => {
 
   it("does not talk over the dropped-stop notice", async () => {
     // Both notices can show for one route. A plain announcement on iOS
-    // interrupts the one before it, so this one is queued behind it: the
-    // dropped stop is announced plainly, and this is not.
+    // interrupts the one before it, so both are queued and neither is plain
+    // (#383).
     const plain = jest
       .spyOn(AccessibilityInfo, "announceForAccessibility")
       .mockImplementation(jest.fn());
@@ -148,15 +148,15 @@ describe("the route preview", () => {
     ]);
 
     await render(<RoutePreviewScreen />);
-    expect(plain).toHaveBeenCalledTimes(1);
-    expect(plain).toHaveBeenCalledWith(
+    expect(plain).not.toHaveBeenCalled();
+    expect(queued).toHaveBeenCalledTimes(2);
+    expect(queued).toHaveBeenNthCalledWith(
+      1,
       expect.stringContaining("No fuel stop on this route"),
+      { queue: true },
     );
-    expect(plain).not.toHaveBeenCalledWith(
-      expect.stringContaining("could not be avoided"),
-    );
-    expect(queued).toHaveBeenCalledTimes(1);
-    expect(queued).toHaveBeenCalledWith(
+    expect(queued).toHaveBeenNthCalledWith(
+      2,
       expect.stringContaining("could not be avoided"),
       { queue: true },
     );

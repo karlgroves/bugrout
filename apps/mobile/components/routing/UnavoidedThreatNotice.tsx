@@ -20,9 +20,10 @@
  */
 
 import { useEffect, useRef } from "react";
-import { AccessibilityInfo, Platform, StyleSheet, Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 
 import { colors, spacing, typography } from "@/constants/theme";
+import { announcePolitely } from "@/utils/announce";
 
 import type { UnavoidedThreats } from "@bugrout/shared";
 
@@ -68,14 +69,10 @@ export function UnavoidedThreatNotice({
   // without moving the screen reader's cursor, so the driver hears it while
   // keeping their place on the screen. The live region covers Android.
   //
-  // Queued, because DroppedStopNotice announces on this screen too and both
-  // can show for one route. A plain announcement on iOS interrupts speech in
-  // progress, so this one would cut the dropped-stop message off; queued, it
-  // waits its turn. `queue` is iOS-only and ignored on Android.
-  //
-  // react-native-web has no announceForAccessibilityWithOptions at all, and
-  // calling it would throw and take the web preview down, so web keeps the
-  // plain call (a no-op there; the alert role does the announcing).
+  // Queued through announcePolitely, because DroppedStopNotice announces on
+  // this screen too and both can show for one route: a plain announcement on
+  // iOS interrupts speech in progress. The helper keeps the plain call on web,
+  // which has no queued one (#383).
   useEffect(() => {
     if (message === null) {
       announced.current = null;
@@ -83,13 +80,7 @@ export function UnavoidedThreatNotice({
     }
     if (announced.current === message) return;
     announced.current = message;
-    if (Platform.OS === "web") {
-      AccessibilityInfo.announceForAccessibility(message);
-      return;
-    }
-    AccessibilityInfo.announceForAccessibilityWithOptions(message, {
-      queue: true,
-    });
+    announcePolitely(message);
   }, [message]);
 
   if (message === null) return null;
