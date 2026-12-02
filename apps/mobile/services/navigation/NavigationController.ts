@@ -36,8 +36,9 @@ import {
 import { hasDeviated } from "@/services/routing/RouteEngine";
 import { useRouteStore } from "@/stores/useRouteStore";
 import { useSettingsStore } from "@/stores/useSettingsStore";
-import { haversineDistance, projectOntoPolyline } from "@/utils/geo";
+import { haversineDistance } from "@/utils/geo";
 
+import { MANEUVER_PASSED_THRESHOLD, maneuverIndexAhead } from "./ManeuverAhead";
 import { createTripFollowers } from "./TripFollowers";
 
 import type { LatLng, Route, RouteManeuver } from "@bugrout/shared";
@@ -47,9 +48,6 @@ const VOICE_APPROACH_HIGHWAY = 500; // meters
 
 /** Distance to next maneuver below which we switch to high-frequency GPS */
 const HIGH_FREQ_THRESHOLD = 1000; // meters
-
-/** Maneuver is "passed" when within this distance */
-const MANEUVER_PASSED_THRESHOLD = 30; // meters
 
 /** Keep-awake tag; the screen stays on only while navigating (spec §7.1). */
 const KEEP_AWAKE_TAG = "bugrout-navigation";
@@ -88,6 +86,14 @@ interface NavigationState {
    * ahead of the driver (#294).
    */
   needsResync: boolean;
+  /**
+   * The maneuver guidance had reached when this trip was last driven: the
+   * route store's index when navigation resumes on the same route, 0
+   * otherwise. The resync uses it to pick the pass the driver is on where the
+   * route covers a road twice, and then never moves guidance behind it (#346).
+   * A driver who went back along the route is still placed where they are.
+   */
+  resumeFromIndex: number;
 }
 
 let state: NavigationState | null = null;
@@ -117,6 +123,13 @@ export async function start(
     await stop();
   }
 
+  // Resume carries on from where guidance had got to. The controller was
+  // stopped, but the store keeps the index until the route is replaced
+  // (setRoute) or cleared.
+  const stored = useRouteStore.getState();
+  const resumeFromIndex =
+    stored.activeRoute?.id === route.id ? stored.currentManeuverIndex : 0;
+
   const nav: NavigationState = {
     route,
     currentManeuverIndex: 0,
@@ -125,6 +138,7 @@ export async function start(
     isHighFreqGps: true,
     running: true,
     needsResync: true,
+    resumeFromIndex,
   };
   state = nav;
   followers.follow(onEvent);
@@ -248,6 +262,7 @@ export function updateRoute(newRoute: Route): void {
   state.lastSpokenManeuverIndex = -1;
   state.lastAnnouncedDistance = Infinity;
   state.needsResync = true;
+  state.resumeFromIndex = 0;
 
   announceVoice("Route updated");
 }
@@ -274,8 +289,13 @@ async function handleLocationUpdate(update: LocationUpdate): Promise<void> {
   // 1. Emit position event
   emit({ type: "position", update });
 
-  // 2. Update Zustand store
-  useRouteStore.getState().setCurrentManeuverIndex(state.currentManeuverIndex);
+  // 2. Update Zustand store. Not before the resync: until then the index is
+  // a placeholder, and writing it would lose where a resumed trip had got to.
+  if (!state.needsResync) {
+    useRouteStore
+      .getState()
+      .setCurrentManeuverIndex(state.currentManeuverIndex);
+  }
 
   // 3. Check deviation (>500m from route). The store flag tracks the
   // condition on every fix, so it clears once the driver is back on route
@@ -317,6 +337,9 @@ async function handleLocationUpdate(update: LocationUpdate): Promise<void> {
       }
 
       state.currentManeuverIndex = nextIndex;
+      // Record it now, not on the next fix: the driver may leave the screen
+      // first, and Resume picks up from the stored index (#346).
+      useRouteStore.getState().setCurrentManeuverIndex(nextIndex);
       void Haptics.selection(); // Subtle tick on maneuver advance
       emit({
         type: "maneuver_advance",
@@ -347,6 +370,13 @@ async function handleLocationUpdate(update: LocationUpdate): Promise<void> {
  * departure maneuver, kilometres behind, and would never advance again (#294).
  * On a fresh start at the origin this leaves the index at 0.
  *
+ * On a resumed trip the maneuver it had reached
+ * ({@link NavigationState.resumeFromIndex}) settles which pass of a road the
+ * route covers twice the driver is on. Where the route drives out a spur and
+ * back over the same road, the nearest point on the route is ambiguous, and
+ * taking the outbound pass put guidance back at the turn-around the driver
+ * had already made, where it never advanced again (#346).
+ *
  * @returns The index to use for this fix.
  */
 function resyncManeuverIndex(
@@ -357,35 +387,15 @@ function resyncManeuverIndex(
   if (!state.needsResync) return state.currentManeuverIndex;
   state.needsResync = false;
 
-  const index = maneuverIndexAhead(position, state.route, maneuvers);
+  const from = state.resumeFromIndex;
+  const index = maneuverIndexAhead(position, state.route, maneuvers, from);
   if (index > state.currentManeuverIndex) {
     const maneuver = maneuvers.at(index);
     state.currentManeuverIndex = index;
     if (maneuver) emit({ type: "maneuver_advance", index, maneuver });
   }
+  useRouteStore.getState().setCurrentManeuverIndex(state.currentManeuverIndex);
   return state.currentManeuverIndex;
-}
-
-/**
- * The first maneuver the driver has not yet passed: the first one no more
- * than {@link MANEUVER_PASSED_THRESHOLD} behind their position along the
- * route line.
- */
-function maneuverIndexAhead(
-  position: LatLng,
-  route: Route,
-  maneuvers: RouteManeuver[],
-): number {
-  const here = projectOntoPolyline(position, route.coordinates);
-  if (!here) return 0;
-
-  for (const [i, maneuver] of maneuvers.entries()) {
-    const at = projectOntoPolyline(maneuver.position, route.coordinates);
-    if (at && at.alongMeters > here.alongMeters - MANEUVER_PASSED_THRESHOLD) {
-      return i;
-    }
-  }
-  return Math.max(0, maneuvers.length - 1);
 }
 
 /**
