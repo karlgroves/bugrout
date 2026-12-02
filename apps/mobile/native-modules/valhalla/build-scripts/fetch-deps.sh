@@ -23,6 +23,26 @@ BOOST_VERSION="1_84_0"
 BOOST_SHA256="a5800f405508f5df8114558ca9855d2640a2de8f0445f051fa1c7c3383045724"
 PROTOBUF_VERSION="25.3"
 LZ4_VERSION="1.9.4"
+# The commits those tags name, from `git ls-remote <repo> 'refs/tags/<tag>*'`
+# (the peeled ^{} line for an annotated tag). A tag can be moved; a commit
+# cannot, and this source is compiled into the app, so each clone is checked
+# against its commit (#307). Change each with its version. Submodules are
+# pinned by the superproject's commit, so they follow.
+VALHALLA_COMMIT="d377c8ace9ea88dfa989466258bf738b1080f22a"
+PROTOBUF_COMMIT="4a2aef570deb2bfb8927426558701e8bfc26f2a4"
+LZ4_COMMIT="5ff839680134437dbf4678f3d0c7b371d84f4964"
+
+# Fail, and remove the clone so the next run fetches again rather than reading
+# it as "already present", when a clone is not at its pinned commit.
+verify_commit() {
+  local dir="$1" expected="$2" actual
+  actual="$(git -C "$dir" rev-parse HEAD)"
+  if [[ "$actual" != "$expected" ]]; then
+    rm -rf "$dir"
+    echo "Error: ${dir} is at ${actual}, expected ${expected}." >&2
+    exit 1
+  fi
+}
 
 mkdir -p "$DEPS_DIR"
 cd "$DEPS_DIR"
@@ -34,6 +54,7 @@ if [[ ! -d "valhalla" ]]; then
   echo "Cloning Valhalla v${VALHALLA_VERSION}..."
   git clone --depth 1 --branch "${VALHALLA_VERSION}" \
     https://github.com/valhalla/valhalla.git
+  verify_commit valhalla "$VALHALLA_COMMIT"
   cd valhalla
   git submodule update --init --recursive --depth 1
   cd ..
@@ -74,6 +95,7 @@ if [[ ! -d "protobuf" ]]; then
   echo "Cloning Protobuf v${PROTOBUF_VERSION}..."
   git clone --depth 1 --branch "v${PROTOBUF_VERSION}" \
     https://github.com/protocolbuffers/protobuf.git
+  verify_commit protobuf "$PROTOBUF_COMMIT"
   cd protobuf
   git submodule update --init --recursive --depth 1
   cd ..
@@ -86,6 +108,7 @@ if [[ ! -d "lz4" ]]; then
   echo "Cloning LZ4 v${LZ4_VERSION}..."
   git clone --depth 1 --branch "v${LZ4_VERSION}" \
     https://github.com/lz4/lz4.git
+  verify_commit lz4 "$LZ4_COMMIT"
 else
   echo "LZ4 already present."
 fi

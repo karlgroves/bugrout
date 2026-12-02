@@ -8,7 +8,7 @@
     "train": "tsx src/train.ts",
     "export": "tsx src/export.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src/"
+    "lint": "eslint src/ --max-warnings 0"
   },
   "devDependencies": {
     "tsx": "^4.23.15",
