@@ -89,9 +89,9 @@ interface NavigationState {
   /**
    * The maneuver guidance had reached when this trip was last driven: the
    * route store's index when navigation resumes on the same route, 0
-   * otherwise. The resync never moves guidance behind it, and looks for the
-   * driver only from the maneuver before it on, so a road the route covers
-   * twice resolves to the pass the driver is on (#346).
+   * otherwise. The resync uses it to pick the pass the driver is on where the
+   * route covers a road twice, and then never moves guidance behind it (#346).
+   * A driver who went back along the route is still placed where they are.
    */
   resumeFromIndex: number;
 }
@@ -370,11 +370,12 @@ async function handleLocationUpdate(update: LocationUpdate): Promise<void> {
  * departure maneuver, kilometres behind, and would never advance again (#294).
  * On a fresh start at the origin this leaves the index at 0.
  *
- * On a resumed trip it never moves guidance behind the maneuver it had
- * reached ({@link NavigationState.resumeFromIndex}). Where the route drives
- * out a spur and back over the same road, the nearest point on the route is
- * ambiguous, and taking the outbound pass put guidance back at the turn-around
- * the driver had already made, where it never advanced again (#346).
+ * On a resumed trip the maneuver it had reached
+ * ({@link NavigationState.resumeFromIndex}) settles which pass of a road the
+ * route covers twice the driver is on. Where the route drives out a spur and
+ * back over the same road, the nearest point on the route is ambiguous, and
+ * taking the outbound pass put guidance back at the turn-around the driver
+ * had already made, where it never advanced again (#346).
  *
  * @returns The index to use for this fix.
  */
@@ -387,8 +388,7 @@ function resyncManeuverIndex(
   state.needsResync = false;
 
   const from = state.resumeFromIndex;
-  const ahead = maneuverIndexAhead(position, state.route, maneuvers, from);
-  const index = Math.max(from, ahead);
+  const index = maneuverIndexAhead(position, state.route, maneuvers, from);
   if (index > state.currentManeuverIndex) {
     const maneuver = maneuvers.at(index);
     state.currentManeuverIndex = index;

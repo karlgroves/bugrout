@@ -21,8 +21,14 @@ const MANEUVER_PASSED_THRESHOLD = 30;
  *
  * Each maneuver is placed on the line no earlier than the one before it, so
  * the turn back onto the main road after a spur lands on the return pass, not
- * the outbound one. The driver is placed no earlier than the maneuver before
- * `fromIndex` (less the passed threshold), which they had already reached.
+ * the outbound one.
+ *
+ * `fromIndex` breaks ties, it does not override the driver's position. Where
+ * the line from the maneuver before `fromIndex` on (less the passed
+ * threshold) is about as near as the whole line, the driver is on a road the
+ * route covers twice and is placed on the later pass, and the result is
+ * never behind `fromIndex`. Where it is clearly farther, the driver went back
+ * along the route while guidance was stopped, and is placed where they are.
  *
  * @param position - The driver's position.
  * @param route - The route being driven.
@@ -47,11 +53,16 @@ export function maneuverIndexAhead(
 
   const reached = fromIndex > 0 ? (along.at(fromIndex - 1) ?? 0) : 0;
   const floor = Math.max(0, reached - MANEUVER_PASSED_THRESHOLD);
-  const here = projectOntoPolyline(position, line, floor);
-  if (!here) return 0;
+  const anywhere = projectOntoPolyline(position, line);
+  const onward = projectOntoPolyline(position, line, floor);
+  if (!anywhere || !onward) return 0;
 
-  const index = along.findIndex(
+  const resumed =
+    onward.offMeters <= anywhere.offMeters + MANEUVER_PASSED_THRESHOLD;
+  const here = resumed ? onward : anywhere;
+  const found = along.findIndex(
     (at) => at > here.alongMeters - MANEUVER_PASSED_THRESHOLD,
   );
-  return index === -1 ? Math.max(0, maneuvers.length - 1) : index;
+  const index = found === -1 ? Math.max(0, maneuvers.length - 1) : found;
+  return resumed ? Math.max(fromIndex, index) : index;
 }

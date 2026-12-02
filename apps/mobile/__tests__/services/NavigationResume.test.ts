@@ -326,6 +326,26 @@ describe("NavigationController resuming on an out-and-back spur (#346)", () => {
     expect(advances(onEvent)).toEqual([1]);
   });
 
+  it("places a driver who went back along the route where they are", async () => {
+    // Stored progress only breaks ties between passes of a doubled road. A
+    // driver who turned back while the screen was closed is clearly behind
+    // it, and gets the next maneuver ahead of where they are, not the one
+    // they had reached kilometres on.
+    useRouteStore.getState().setRoute(route);
+    useRouteStore.getState().startNavigation();
+    await NavController.start(route, jest.fn());
+    await fixAt(A);
+    await fixAt(B);
+    await fixAt(C); // guidance moves on to the arrival at D
+    await NavController.stop();
+
+    const resumed = jest.fn<undefined, [NavigationEvent]>();
+    await NavController.start(route, resumed);
+    await fixAt({ lat: 39.05, lng: -76.6 }); // back between A and B
+
+    expect(advances(resumed)).toEqual([1]);
+  });
+
   it("places the driver on the return pass, past a maneuver on it", async () => {
     // The spur road changes name half way back, at K: a maneuver on the
     // return pass only. Guidance had reached it when the driver left.
