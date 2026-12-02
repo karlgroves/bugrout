@@ -311,13 +311,21 @@ export interface PolylineProjection {
  * Each segment is projected on a locally flat plane with longitude scaled by
  * the latitude, which is accurate well past the length of a route segment.
  *
+ * A line that runs back over itself (an out-and-back spur) is equally near a
+ * point on both passes, and the earlier pass wins. `fromMeters` excludes the
+ * line before that distance, so a caller that knows the point is past some
+ * position can ask for the later pass (#346).
+ *
  * @param point - The point to project.
  * @param polyline - The line to project it onto.
+ * @param fromMeters - Ignore the line before this distance along it. Past
+ *   the end, the point projects onto the last vertex.
  * @returns The projection, or `null` for an empty polyline.
  */
 export function projectOntoPolyline(
   point: LatLng,
   polyline: LatLng[],
+  fromMeters = 0,
 ): PolylineProjection | null {
   const first = polyline[0];
   if (!first) return null;
@@ -327,14 +335,21 @@ export function projectOntoPolyline(
 
   let best: PolylineProjection = { alongMeters: 0, offMeters: Infinity };
   let travelled = 0;
+  let end = first;
 
   for (let i = 0; i < polyline.length - 1; i++) {
     const a = polyline[i];
     const b = polyline[i + 1];
     if (!a || !b) continue;
+    end = b;
 
     const segment = haversineDistance(a, b);
-    const t = fractionAlongSegment(point, a, b);
+    const earliest = earliestFraction(fromMeters, travelled, segment);
+    if (earliest === null) {
+      travelled += segment;
+      continue;
+    }
+    const t = Math.max(earliest, fractionAlongSegment(point, a, b));
     const nearest: LatLng = {
       lat: a.lat + t * (b.lat - a.lat),
       lng: a.lng + t * (b.lng - a.lng),
@@ -347,7 +362,29 @@ export function projectOntoPolyline(
     travelled += segment;
   }
 
+  // Every segment was before fromMeters: the point is past the end.
+  if (fromMeters > travelled) {
+    return { alongMeters: travelled, offMeters: haversineDistance(point, end) };
+  }
   return best;
+}
+
+/**
+ * The earliest fraction of a segment that is not before `fromMeters`.
+ *
+ * @param fromMeters - Distance along the line before which it is ignored.
+ * @param travelled - Distance along the line to the segment's start.
+ * @param segment - The segment's length.
+ * @returns 0 to 1, or `null` when the whole segment is before `fromMeters`.
+ */
+function earliestFraction(
+  fromMeters: number,
+  travelled: number,
+  segment: number,
+): number | null {
+  if (travelled + segment < fromMeters) return null;
+  if (segment === 0) return 0;
+  return Math.max(0, (fromMeters - travelled) / segment);
 }
 
 /**
