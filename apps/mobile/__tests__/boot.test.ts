@@ -27,6 +27,8 @@ import { useSettingsStore } from "@/stores/useSettingsStore";
 
 jest.mock("@/db/database", () => ({
   getDatabase: jest.fn().mockResolvedValue({}),
+  getIntegrityCheckFailure: jest.fn().mockReturnValue(null),
+  getCorruptionError: jest.fn().mockReturnValue(null),
 }));
 jest.mock("@/db/queries/preferences", () => ({
   getPreference: jest.fn().mockResolvedValue(null),
@@ -89,6 +91,7 @@ describe("bootstrap — the app starts", () => {
   it("returns a result with every field the root layout reads", async () => {
     const result = await bootstrap();
     expect(Object.keys(result).sort()).toEqual([
+      "dataDamageNotice",
       "hasDownloadedTiles",
       "needsOnboarding",
       "staleTileCount",
@@ -96,6 +99,27 @@ describe("bootstrap — the app starts", () => {
     expect(typeof result.needsOnboarding).toBe("boolean");
     expect(typeof result.hasDownloadedTiles).toBe("boolean");
     expect(typeof result.staleTileCount).toBe("number");
+    expect(result.dataDamageNotice).toBe(false);
+  });
+
+  it("asks the root layout for the damage notice when the integrity check failed (#309)", async () => {
+    const { getIntegrityCheckFailure } = jest.requireMock<{
+      getIntegrityCheckFailure: jest.Mock;
+    }>("@/db/database");
+    getIntegrityCheckFailure.mockReturnValueOnce(["row 1 missing from index"]);
+    const warn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+
+    const result = await bootstrap();
+
+    expect(result.dataDamageNotice).toBe(true);
+    // No opt-in in this test, so the report goes to the console.
+    expect(warn).toHaveBeenCalledWith(
+      "[BugRout] SQLite integrity_check failed:",
+      ["row 1 missing from index"],
+    );
+    warn.mockRestore();
   });
 
   it("requires onboarding when the disclaimer has never been accepted", async () => {
