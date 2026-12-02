@@ -8,11 +8,11 @@
 # Only ignore an advisory whose fix this repository cannot actually reach. That
 # is two cases, and the reason has to say which one applies:
 #
-#   1. **No fixed version is published.** Nothing to pin. `deepmerge` is the
-#      one entry in this category today. `image-size` was until 2.0.3 shipped,
-#      and is closed by an override plus a Metro patch
-#      (docs/dependency-upgrade-policy.md); `braces` and `node-forge` were too
-#      (the retirement note at the end of this file says how each one left).
+#   1. **No fixed version is published.** Nothing to pin. No entry is in this
+#      category today. `image-size` was until 2.0.3 shipped, and is closed by
+#      an override plus a Metro patch (docs/dependency-upgrade-policy.md);
+#      `braces`, `node-forge` and `deepmerge` were too (the retirement note at
+#      the end of this file says how each one left).
 #   2. **A fixed version exists but is structurally unreachable** — pinning it
 #      would break the consumer that pulls the package in, no upstream bump
 #      gets there, *and* no patch can bridge the gap. This case needs evidence
@@ -124,37 +124,6 @@ imported only by the extension's lib/html.js (mathHtml), which markdownlint \
 never calls; it uses the syntax extension alone, and no Markdown in this \
 repository contains math. Lint-time devDependency only."""
 
-# deepmerge: no fixed version is published — category 1 above. Recorded in
-# #302.
-#
-# GHSA-gcqx-w48m-w2h4 covers `>= 4.2.0, <= 4.3.1`, and 4.3.1 (2023-03-16) is
-# the latest release, so there is nothing to pin.
-#
-# Re-dated in #350 from 2026-12-05 to 2027-03-05. Re-checked on 2026-11-14:
-# 4.3.1 is still the latest release, and the advisory is not withdrawn and
-# still lists `last_affected: 4.3.1`. Nothing else about the entry changed.
-#
-# Exposure: the consumers are @expo/config (merging this repository's own app
-# config and plugin output) and jest-config (merging the Jest config); both
-# inputs are first-party files in the repository. Neither runs in the app or a
-# backend, and the exported iOS and Android bundles contain no deepmerge code.
-#
-# Not recorded in pnpm.auditConfig.ignoreGhsas: `pnpm audit` rates it low,
-# below the gate.
-#
-# Re-review trigger: a deepmerge release, or an @expo/config or jest-config
-# that drops it — whichever comes first with the expiry below. Neither shows
-# up as an "unused ignore" until the package version moves, so the expiry is
-# the retirement signal here.
-
-[[IgnoredVulns]]
-id = "GHSA-gcqx-w48m-w2h4"
-ignoreUntil = 2027-03-05
-reason = """deepmerge mergeObject() prototype poisoning. No fixed version is \
-published (4.3.1 is the latest). Reached only through @expo/config and \
-jest-config, which merge this repository's own config files; not in the app \
-bundle or any backend. Build- and test-time only."""
-
 # Retired category-1 entries, and how each one left.
 #
 # `braces` (GHSA-vfj7-8cjw-p6xm) left on 2026-10-24 because the advisory was
@@ -172,6 +141,11 @@ bundle or any backend. Build- and test-time only."""
 # bounded override `node-forge@<1.4.3` → `>=1.4.3 <2` in package.json now
 # reaches it inside @expo/cli and @expo/code-signing-certificates, and the
 # matching `pnpm.auditConfig.ignoreGhsas` entry — the only one — went with it.
+#
+# `deepmerge` (GHSA-gcqx-w48m-w2h4) left in #396 because the advisory was
+# **withdrawn upstream** on 2026-11-16, like `braces`; 4.3.1 is still the latest
+# release. OSV-Scanner then reported the entry under "unused ignores". It never
+# had a `pnpm.auditConfig.ignoreGhsas` entry, so nothing else went with it.
 
 # Retired category-2 entries, and how each one left.
 #
