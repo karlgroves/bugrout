@@ -131,7 +131,7 @@ evidence that a resolved version is the intended one.
 The lesson is narrower than "add a bound": an unbounded override is invisible
 once it drifts, because the resolved version only appears in the lockfile. Diff
 the resolved versions, not just the manifest, whenever an override changes. The
-sweep that bounded every one of them was #126; there are 40 now, and all 40 are
+sweep that bounded every one of them was #126; there are 39 now, and all 39 are
 bounded.
 
 **Bounding an override is half the check. The other half is the consumer.** A
@@ -650,7 +650,7 @@ because they retire on different signals:
    `braces` (GHSA-vfj7-8cjw-p6xm) and `node-forge` (GHSA-86w9-cpqp-85rv) were in
    this case, and both entries have retired: the `braces` advisory was withdrawn
    upstream, and `node-forge` shipped a fix in 1.4.1 that the
-   `node-forge@<1.4.3` override now reaches inside `@expo/cli`. Their
+   `node-forge@<1.4.4` override now reaches inside `@expo/cli`. Their
    `pnpm.auditConfig.ignoreGhsas` entries went with them, so that list no longer
    exists; `osv-scanner.toml` records how each one left. `sprintf-js`
    (GHSA-hp3w-g68c-fv3c) is in this case too, reached through `argparse` in
