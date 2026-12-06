@@ -26,6 +26,7 @@ import {
   upsertResourcePoints,
 } from "@/db/queries/resources";
 import { timeoutSignal } from "@/utils/abort";
+import { capText, MAX_NAME_CHARS, readJsonBounded } from "@/utils/feedBounds";
 
 import type { BBox, ResourcePoint } from "@bugrout/shared";
 
@@ -93,7 +94,7 @@ export async function fetchShelters(
   if (!resp.ok) {
     throw new Error(`FEMA shelters: HTTP ${String(resp.status)}`);
   }
-  const data = (await resp.json()) as FemaQueryResponse;
+  const data = await readJsonBounded<FemaQueryResponse>(resp);
   if (data.error || !data.features) {
     throw new Error(
       `FEMA shelters: ${data.error?.message ?? "no features in response"}`,
@@ -120,7 +121,7 @@ function toShelter(
   return {
     id: `fema-${String(a.shelter_id ?? `${String(geometry.y)},${String(geometry.x)}`)}`,
     type: "shelter",
-    name: a.shelter_name ?? "Shelter",
+    name: capText(a.shelter_name ?? "Shelter", MAX_NAME_CHARS),
     lat: geometry.y,
     lng: geometry.x,
     address:

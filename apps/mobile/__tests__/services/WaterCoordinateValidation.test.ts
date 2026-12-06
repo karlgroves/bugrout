@@ -53,7 +53,8 @@ function respondWith(elements: unknown[], usgs?: string): void {
         : {
             ok: true,
             status: 200,
-            json: () => Promise.resolve({ elements }),
+            headers: { get: () => null },
+            text: () => Promise.resolve(JSON.stringify({ elements })),
           },
     ),
   ) as unknown as typeof fetch;
