@@ -31,12 +31,14 @@ const MAX_MESSAGE_LENGTH = 120;
  * Report a routing failure. A no-op unless the user opted in to crash reports
  * and a DSN is configured (initCrashReporting decides that).
  *
- * @param error - The failure calculateRoute is about to throw.
- * @param approach - Which routing path failed: in-process native, or HTTP.
+ * @param error - The failure calculateRoute or calculateSmartRoute is about
+ *   to throw.
+ * @param approach - Which routing path failed: in-process native, HTTP, or
+ *   `planning` for a route refused before any request was made (#305).
  */
 export function reportRoutingFailure(
   error: RouteUnavailableError,
-  approach: "native" | "http",
+  approach: "native" | "http" | "planning",
 ): void {
   const { httpStatus, valhallaCode, valhallaMessage } = error.diagnostics;
   captureError(error, {
