@@ -12,7 +12,7 @@
  *
  * Between 2 and 3 it reports a failed database integrity check (#309) and
  * decides whether the root layout shows the one-time "saved data may be
- * damaged" notice.
+ * damaged" notice. If step 2 itself fails, it does this before rejecting.
  */
 
 import { getDatabase } from "@/db/database";
@@ -61,7 +61,15 @@ export async function bootstrap(): Promise<BootstrapResult> {
   await getDatabase();
 
   // 2. Load persisted settings and start auto-persistence
-  await loadSettings();
+  try {
+    await loadSettings();
+  } catch (error) {
+    // The damaged table can be `preferences` itself. Report before giving up,
+    // or the failed check from step 1 is lost on every launch (#410 review).
+    // Consent is unknown here, so this goes to the console, never to Sentry.
+    await reportDatabaseIntegrity(false);
+    throw error;
+  }
   startSettingsPersistence();
 
   // 2a. Crash reporting, once the opt-in is known.

@@ -271,6 +271,45 @@ describe("bootstrap — failure modes reach the caller", () => {
     warn.mockRestore();
   });
 
+  // #410 review (Major), second round: when `preferences` is the damaged
+  // table, `loadSettings()` throws before the normal report runs. The opt-in
+  // cannot be read either, so the report must go to the console, not Sentry.
+  it("still reports the damage and owes the notice when the settings cannot be read", async () => {
+    const { getIntegrityCheckFailure } = jest.requireMock<{
+      getIntegrityCheckFailure: jest.Mock;
+    }>("@/db/database");
+    getIntegrityCheckFailure.mockReturnValueOnce([
+      "database disk image is malformed",
+    ]);
+    mockGetPreference.mockRejectedValue(
+      new Error("database disk image is malformed"),
+    );
+    const { captureException } = jest.requireMock<{
+      captureException: jest.Mock;
+    }>("@/platform/sentry");
+    const warn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+
+    await expect(bootstrap()).rejects.toThrow("malformed");
+
+    expect(isDataDamageNoticePending()).toBe(true);
+    expect(warn).toHaveBeenCalledWith(
+      "[BugRout] SQLite integrity_check failed:",
+      ["database disk image is malformed"],
+    );
+    expect(captureException).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("owes no damage notice when the settings fail to load on a sound database", async () => {
+    mockGetPreference.mockRejectedValue(new Error("database is locked"));
+
+    await expect(bootstrap()).rejects.toThrow("locked");
+
+    expect(isDataDamageNoticePending()).toBe(false);
+  });
+
   it("still boots when Valhalla initialisation fails", async () => {
     // Routing being unavailable must not stop the app from starting — the map,
     // the downloaded tiles and the legal screens all still work without it.
