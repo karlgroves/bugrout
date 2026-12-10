@@ -9,7 +9,7 @@
  * RNTL 14's `render` is async; see common.test.tsx for the details.
  */
 
-import { render, fireEvent } from "@testing-library/react-native";
+import { render, fireEvent, within } from "@testing-library/react-native";
 import { Text } from "react-native";
 
 import { MapDetailSheet } from "@/components/map/MapDetailSheet";
@@ -83,6 +83,48 @@ describe("MapDetailSheet", () => {
     const { result } = renderSheet({ children: null });
     const { queryByLabelText } = await result;
     expect(queryByLabelText(LABEL)).toBeNull();
+  });
+
+  it("scrolls the contents but keeps the close button outside the scroll area", async () => {
+    // A capped card with no scroll area clipped a long NWS description over the
+    // Close button, and iOS has no back button, so the sheet became a trap
+    // (#307). Close must stay out of the region that can overflow.
+    const { result } = renderSheet({ capHeight: true });
+    const { getByTestId, getByLabelText } = await result;
+    const body = getByTestId("map-detail-sheet-body");
+    expect(body.type).toBe("RCTScrollView");
+    expect(within(body).getByText("Card body")).toBeTruthy();
+    expect(within(body).queryByLabelText(LABEL)).toBeNull();
+    expect(getByLabelText(LABEL)).toBeTruthy();
+  });
+
+  it("dismisses on a tap on the backdrop", async () => {
+    const { onClose, result } = renderSheet();
+    const { getByTestId } = await result;
+    fireEvent.press(
+      getByTestId("map-detail-sheet-backdrop", {
+        includeHiddenElements: true,
+      }),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the backdrop from screen readers", async () => {
+    // The labelled Close button is the accessible way out; an unnamed second
+    // button covering the screen would only be noise.
+    const { result } = renderSheet();
+    const { getByTestId } = await result;
+    const backdrop = getByTestId("map-detail-sheet-backdrop", {
+      includeHiddenElements: true,
+    });
+    expect(backdrop.props.accessible).toBe(false);
+    expect(backdrop.props.importantForAccessibility).toBe(
+      "no-hide-descendants",
+    );
+    // The two props above are native-only; react-native-web would otherwise
+    // render the backdrop as an unnamed tab stop ahead of the card.
+    expect(backdrop.props["aria-hidden"]).toBe(true);
+    expect(backdrop.props.tabIndex).toBe(-1);
   });
 
   it("renders nothing when not visible", async () => {

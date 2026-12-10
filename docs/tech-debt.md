@@ -100,9 +100,11 @@ code gets no exemptions. Remove the disable when the item is resolved.
   - The online/offline indicator's placement, shared by the map and navigation
     screens → `statusIndicator` in `constants/theme.ts`.
 
-- `security/detect-object-injection`: ~40 **warnings** (rule is warn-level by
-  design, per issue #1). Mostly validated dynamic-key access. Review
-  case-by-case; consider `Map`s where keys are user-influenced.
+- `security/detect-object-injection`: 76 **warnings** (rule is warn-level by
+  design, per issue #1): 56 in `apps/mobile`, 19 in `security`, 1 at the root.
+  Mostly validated dynamic-key access. Review case-by-case; consider `Map`s
+  where keys are user-influenced. Each count is a `--max-warnings` ceiling on
+  that lint script (ADR 0006 decision 10), so lower it when you remove one.
 - Detox is now a declared devDependency of `apps/mobile`, but the `e2e/` block
   in `eslint.config.mjs` still turns `import-x/no-unresolved` off with a comment
   saying detox is runner-provided. Re-enable the rule there and drop the stale
