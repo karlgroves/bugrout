@@ -140,6 +140,11 @@ export function ThreatStatusNotice({
  * answer. A failed load is left to {@link ThreatStatusNotice}, which already
  * names it.
  *
+ * Known limit: "no flood zone loaded" stands in for "no flood data". That
+ * holds only while no package carries real data. A real extract with no
+ * high-risk (A/V) zones also loads no zones, so once real FEMA data ships this
+ * must key on the package's placeholder flag, not on the zones.
+ *
  * @returns "Flood data unavailable offline", or null while flood zones are
  *   loaded or their load failed.
  */
