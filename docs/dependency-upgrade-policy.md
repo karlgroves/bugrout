@@ -704,11 +704,14 @@ expiry (2027-01-09):
   tar is a prod dependency through `expo`, so the 21 high ids are in three lists
   that must move together: `osv-scanner.toml`, `.trivyignore` (under their CVE
   ids, with `exp:`) and `pnpm.auditConfig.ignoreGhsas`. The last one has no
-  expiry field, so its 2027-01-09 date lives here. **A patch was not tried.**
-  `Unpack` is still exported and is a stream, so a `pnpm.patchedDependencies`
-  shim on `@expo/cli` is the next thing to try, and it may meet the third
-  ground's bar. The Expo SDK upgrade retires these ignores too: `@expo/cli` 56
-  and later have no tar dependency.
+  expiry field, so its 2027-01-09 date lives here, and
+  `security/tests/audit-ignores.security.test.ts` fails if any of its ids lacks
+  a dated entry in the other two lists, on the same date, at most 30 days out.
+  **A patch was not tried.** `Unpack` is still exported and is a stream, so a
+  `pnpm.patchedDependencies` shim on `@expo/cli` is the next thing to try, and
+  it may meet the third ground's bar. The Expo SDK upgrade retires these ignores
+  too: `@expo/cli` 55.0.5 and later have no tar dependency (55.0.0–55.0.4 still
+  declare it).
 - **`glob` 6.0.4 / 7.2.3 / 8.1.0**: GHSA-c6wh-w8c3-cv3g (moderate), fixed only
   in glob 14.0.6. Widening the existing `glob@>=9 <14.0.6` override to
   `glob@<14.0.6` passed all four gates, but those gates never load the old-glob

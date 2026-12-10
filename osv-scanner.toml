@@ -152,9 +152,10 @@ devDependency, never in the app bundle or a backend."""
 # native build generate android/ and ios/, so this is not a corner path.
 #
 # No upstream bump reaches the fix inside SDK 54. The sdk-54 dist-tag is
-# @expo/cli 54.0.28, which still declares `tar: ^7.5.2`. @expo/cli 56 and later
-# drop tar altogether, but that is an Expo SDK upgrade, which this repository
-# does only as a coordinated set (docs/dependency-upgrade-policy.md).
+# @expo/cli 54.0.28, which still declares `tar: ^7.5.2`. @expo/cli 55.0.5 and
+# later drop tar altogether (55.0.0-55.0.4 still declare it), but that is an
+# Expo SDK upgrade, which this repository does only as a coordinated set
+# (docs/dependency-upgrade-policy.md).
 #
 # A patch was not attempted. The call sites look small — `new Unpack(opts)` is
 # still exported and is a stream — so a `pnpm.patchedDependencies` shim on
@@ -178,6 +179,9 @@ devDependency, never in the app bundle or a backend."""
 # dependency through `expo`, so `pnpm audit --prod` sees it too. That list has
 # no expiry field; docs/dependency-upgrade-policy.md carries the same
 # 2027-01-09 date for it, and both lists go together.
+# security/tests/audit-ignores.security.test.ts enforces that: every
+# ignoreGhsas id needs a dated entry here and in .trivyignore, on the same
+# date, at most 30 days out.
 #
 # Re-review trigger: a working @expo/cli patch, or the Expo SDK upgrade,
 # whichever comes first with the expiry below.
