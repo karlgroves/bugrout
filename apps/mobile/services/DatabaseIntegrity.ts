@@ -16,7 +16,11 @@
  *   them to check their plans and contacts. It is shown once per damaged
  *   state: the preference below suppresses it on later launches while the
  *   check keeps failing, and is cleared when a check passes, so a new problem
- *   later is announced again.
+ *   later is announced again. The preference is written only when the notice
+ *   is actually displayed (`showDataDamageNotice`), never when it is merely
+ *   decided on: the damage this announces can make `bootstrap()` reject after
+ *   the decision, and a notice recorded as shown but never displayed would be
+ *   suppressed on every later launch (#410 review).
  */
 
 import { Alert } from "react-native";
@@ -27,6 +31,13 @@ import { captureError } from "@/services/CrashReporting";
 
 /** Preference that records the notice was shown for the current damage. */
 const DATA_DAMAGE_NOTICE_PREF = "db_integrity_notice_shown";
+
+/**
+ * Whether this launch decided the notice should be shown and it has not been
+ * yet. Kept here, not only in `bootstrap()`'s result, so the layout can still
+ * show the notice when bootstrap rejects after the decision.
+ */
+let noticePending = false;
 
 /**
  * Send one damage report to Sentry when it is active, otherwise the console.
@@ -69,6 +80,7 @@ export async function reportDatabaseIntegrity(
 ): Promise<boolean> {
   const problems = getIntegrityCheckFailure();
   const corruption = getCorruptionError();
+  noticePending = false;
 
   if (problems === null && corruption === null) {
     // Sound again (or never damaged): re-arm the notice for any future damage.
@@ -97,26 +109,70 @@ export async function reportDatabaseIntegrity(
 
   try {
     if ((await getPreference(DATA_DAMAGE_NOTICE_PREF)) === "true") return false;
-    await setPreference(DATA_DAMAGE_NOTICE_PREF, "true");
   } catch {
-    // Cannot remember that it was shown. Telling the user again next launch
-    // beats not telling them at all.
+    // Cannot tell whether it was shown. Telling the user again beats not
+    // telling them at all.
   }
+  noticePending = true;
   return true;
 }
 
 /**
- * Tell the user their saved data may be damaged.
+ * Whether the notice was asked for this launch and has not been shown yet.
+ *
+ * The layout falls back to this when `bootstrap()` rejects, which is likely
+ * when a table it reads is the damaged one.
+ *
+ * @returns `true` while the notice is owed to the user.
+ */
+export function isDataDamageNoticePending(): boolean {
+  return noticePending;
+}
+
+/**
+ * Remember that the notice was shown, so later launches stay quiet while the
+ * damage persists. Best effort: on a file that cannot be written, the notice
+ * simply comes back next launch.
+ */
+async function markNoticeShown(): Promise<void> {
+  try {
+    await setPreference(DATA_DAMAGE_NOTICE_PREF, "true");
+  } catch {
+    // Telling the user again next launch beats not telling them at all.
+  }
+}
+
+/**
+ * Tell the user their saved data may be damaged, then record that they were
+ * told.
  *
  * A native alert, so the screen reader moves to it and reads it without the
- * app announcing anything itself.
+ * app announcing anything itself. The wording depends on whether the file
+ * opened: after a startup corruption error this session runs in memory, so
+ * none of the saved data is loaded and nothing entered now is kept.
+ *
+ * @returns Resolves once the "shown" preference has been written (or could
+ *   not be).
  */
-export function showDataDamageNotice(): void {
-  Alert.alert(
-    "Saved data may be damaged",
-    "BugRout found a problem with the data saved on this device. Nothing was " +
-      "deleted, but some of it may be missing or wrong. Check your evacuation " +
-      "plans and emergency contacts before you need them.",
-    [{ text: "OK" }],
-  );
+export async function showDataDamageNotice(): Promise<void> {
+  noticePending = false;
+  if (getCorruptionError() === null) {
+    Alert.alert(
+      "Saved data may be damaged",
+      "BugRout found a problem with the data saved on this device. Nothing " +
+        "was deleted, but some of it may be missing or wrong. Check your " +
+        "evacuation plans and emergency contacts before you need them.",
+      [{ text: "OK" }],
+    );
+  } else {
+    Alert.alert(
+      "Saved data could not be opened",
+      "BugRout could not open the data saved on this device. It was not " +
+        "deleted and is still on the device, but your evacuation plans, " +
+        "emergency contacts and settings are not loaded. Changes you make now " +
+        "will not be saved when the app closes.",
+      [{ text: "OK" }],
+    );
+  }
+  await markNoticeShown();
 }

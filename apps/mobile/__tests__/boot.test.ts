@@ -21,6 +21,7 @@
 
 import { getPreference } from "@/db/queries/preferences";
 import { bootstrap } from "@/services/AppBootstrap";
+import { isDataDamageNoticePending } from "@/services/DatabaseIntegrity";
 import { useMapStore } from "@/stores/useMapStore";
 import { useScenarioStore } from "@/stores/useScenarioStore";
 import { useSettingsStore } from "@/stores/useSettingsStore";
@@ -234,6 +235,40 @@ describe("bootstrap — failure modes reach the caller", () => {
     getDatabase.mockRejectedValueOnce(new Error("sqlite unavailable"));
 
     await expect(bootstrap()).rejects.toThrow("sqlite unavailable");
+  });
+
+  // #410 review (Major), measured with real SQLite: a damaged `scenarios`
+  // page fails the integrity check, the preferences still read and write, and
+  // then `getScenarios()` throws. Bootstrap rejects, so the layout never gets
+  // `dataDamageNotice`. The notice must still be owed (the layout falls back
+  // to the pending flag) and must not be recorded as shown, or every later
+  // launch would stay silent about the damage.
+  it("still owes the damage notice when bootstrap rejects after the check failed", async () => {
+    const { getIntegrityCheckFailure } = jest.requireMock<{
+      getIntegrityCheckFailure: jest.Mock;
+    }>("@/db/database");
+    getIntegrityCheckFailure.mockReturnValueOnce(["row 1 missing from index"]);
+    const { getScenarios } = jest.requireMock<{ getScenarios: jest.Mock }>(
+      "@/db/queries/scenarios",
+    );
+    getScenarios.mockRejectedValueOnce(
+      new Error("database disk image is malformed"),
+    );
+    const { setPreference } = jest.requireMock<{ setPreference: jest.Mock }>(
+      "@/db/queries/preferences",
+    );
+    const warn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+
+    await expect(bootstrap()).rejects.toThrow("malformed");
+
+    expect(isDataDamageNoticePending()).toBe(true);
+    expect(setPreference).not.toHaveBeenCalledWith(
+      "db_integrity_notice_shown",
+      "true",
+    );
+    warn.mockRestore();
   });
 
   it("still boots when Valhalla initialisation fails", async () => {
