@@ -316,9 +316,10 @@ output, `>=7.4.0 <11.0.8`). 11.0.7 still carries the last two, so the entry is
 now `minimatch@>=7 <11.0.8` → `>=11.0.8 <12`, and every consumer resolves
 11.0.9.
 
-It moved again for GHSA-3924-r96c-gp9w (cache-key weighting bypass, fixed in
-11.0.10, published 2026-12-04), which covers 11.0.9 (#412). The entry is now
-`minimatch@>=7 <11.0.10` → `>=11.0.10 <12`, and every consumer resolves 11.0.10.
+It moved again for GHSA-3924-r96c-gp9w (cache-key weighting bypass, published
+2026-12-04; fixed in 11.0.10, released 2026-11-30), which covers 11.0.9 (#412).
+The entry is now `minimatch@>=7 <11.0.10` → `>=11.0.10 <12`, and every consumer
+resolves 11.0.10.
 
 **A dead override says nothing either.** An entry whose package has left the
 tree, or moved to a release line its selector does not cover, matches nothing
