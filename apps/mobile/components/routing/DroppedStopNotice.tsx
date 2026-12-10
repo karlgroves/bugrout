@@ -18,11 +18,12 @@
  */
 
 import { useEffect, useRef } from "react";
-import { AccessibilityInfo, StyleSheet, Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 
 import { colors, spacing, typography } from "@/constants/theme";
 import { useRouteStore } from "@/stores/useRouteStore";
 import { useSettingsStore } from "@/stores/useSettingsStore";
+import { announcePolitely } from "@/utils/announce";
 import { formatDistance } from "@/utils/geo";
 
 import type { DroppedStop, ResourceType } from "@bugrout/shared";
@@ -86,9 +87,11 @@ export function DroppedStopNotice(): React.JSX.Element | null {
   const message = droppedStopMessage(droppedStops, units);
   const announced = useRef<string | null>(null);
 
-  // Announced once per message, not on every render: announceForAccessibility
-  // speaks without moving the screen reader's cursor, so the driver hears it
-  // while keeping their place on the screen. The live region covers Android.
+  // Announced once per message, not on every render: an announcement speaks
+  // without moving the screen reader's cursor, so the driver hears it while
+  // keeping their place on the screen. The live region covers Android. Queued
+  // through announcePolitely (#383), because the unavoided-threat and
+  // stale-data notices announce on this screen too.
   useEffect(() => {
     if (message === null) {
       announced.current = null;
@@ -96,7 +99,7 @@ export function DroppedStopNotice(): React.JSX.Element | null {
     }
     if (announced.current === message) return;
     announced.current = message;
-    AccessibilityInfo.announceForAccessibility(message);
+    announcePolitely(message);
   }, [message]);
 
   if (message === null) return null;

@@ -51,6 +51,10 @@ export default tseslint.config(
       "apps/mobile/android/**",
       "data-pipeline/**",
       "reports/**",
+      // Semgrep rule fixtures: deliberately insecure code that
+      // `semgrep --test` (security:semgrep:test) matches against its rule.
+      // No tsconfig includes them, and no lint script ever reached them.
+      ".semgrep/**",
     ],
   },
 

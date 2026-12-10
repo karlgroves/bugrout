@@ -24,7 +24,8 @@ function respond(body: unknown, status = 200): void {
   global.fetch = jest.fn().mockResolvedValue({
     ok: status >= 200 && status < 300,
     status,
-    json: () => Promise.resolve(body),
+    headers: { get: () => null },
+    text: () => Promise.resolve(JSON.stringify(body)),
   });
 }
 

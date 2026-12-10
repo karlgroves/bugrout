@@ -20,7 +20,10 @@ export type RouteUnavailableReason =
   /** The routing service answered with an error, or with something unreadable. */
   | "server_error"
   /** Routing was asked for before the engine was set up. */
-  | "not_ready";
+  | "not_ready"
+  /** More threat areas are active than a route can be planned around (#305).
+   * Refused rather than routed around a subset that might omit the nearest. */
+  | "too_many_threats";
 
 /**
  * What the routing service said, for telemetry (#169): enough to tell a
@@ -155,6 +158,12 @@ export function routeUnavailableMessage(
       return {
         title: "Routing isn't ready yet",
         body: `The app is still starting up. Try again in a moment. ${follow}`,
+        suggestDownloads: false,
+      };
+    case "too_many_threats":
+      return {
+        title: "Too many threat areas to route around",
+        body: `More threat areas are active than BugRout can plan a route around, so it won't show one that might cross them. ${follow}`,
         suggestDownloads: false,
       };
     case "server_error":

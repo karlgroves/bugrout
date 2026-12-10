@@ -13,11 +13,13 @@
  * nothing failed because nothing was tried.
  */
 
+import { useEffect, useRef } from "react";
 import { StyleSheet, Text } from "react-native";
 
 import { colors, spacing, typography } from "@/constants/theme";
 import { staleSources } from "@/services/threats/ThreatFreshness";
 import { useThreatStore } from "@/stores/useThreatStore";
+import { announcePolitely } from "@/utils/announce";
 
 import type { ThreatSource } from "@bugrout/shared";
 
@@ -91,15 +93,38 @@ export function staleThreatMessage(
 /**
  * The stale-threat-data line on the route preview, or nothing while every
  * cached source is within its refresh interval (#340).
+ *
+ * Announced as well as rendered (#381), like the other notices on the route
+ * preview: accessibilityLiveRegion is Android-only, and iOS VoiceOver does not
+ * announce a view just because it appeared. Queued through announcePolitely,
+ * because the dropped-stop and unavoided-threat notices can announce on the
+ * same screen for the same route, and an unqueued announcement on iOS cuts off
+ * whichever one is already speaking.
  */
 export function StaleThreatNotice(): React.JSX.Element | null {
   const dataAsOf = useThreatStore((s) => s.dataAsOf);
   const failedSources = useThreatStore((s) => s.failedSources);
   const message = staleThreatMessage(dataAsOf, failedSources, Date.now());
+  const announced = useRef<string | null>(null);
+
+  // Once per message, not on every render. The message carries the data's
+  // age, so a re-render after the age crosses into the next hour (or day)
+  // announces the new wording; a re-render within the same hour does not.
+  useEffect(() => {
+    if (message === null) {
+      announced.current = null;
+      return;
+    }
+    if (announced.current === message) return;
+    announced.current = message;
+    announcePolitely(message);
+  }, [message]);
+
   if (message === null) return null;
   return (
     <Text
       style={[styles.text, styles.route]}
+      accessibilityRole="alert"
       accessibilityLiveRegion="polite"
       testID="threat-stale"
     >

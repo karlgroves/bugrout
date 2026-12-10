@@ -1,15 +1,18 @@
 /**
- * Bounds on what an upstream threat feed may hand the app (#305).
+ * Bounds on what an upstream feed may hand the app (#305).
  *
- * Every feature a feed returns is written to SQLite and later walked on the JS
- * thread while a route request is built, so a feed's size is a cost the Bug Out
- * flow pays. These caps sit far above any real feed (a state's active NWS
- * alerts, the active fire perimeters inside a region) and reject the rest: an
- * oversized response is treated as a failed fetch, never cut down to an
+ * Every feature a threat feed returns is written to SQLite and later walked on
+ * the JS thread while a route request is built, so a feed's size is a cost the
+ * Bug Out flow pays. These caps sit far above any real feed (a state's active
+ * NWS alerts, the active fire perimeters inside a region) and reject the rest:
+ * an oversized response is treated as a failed fetch, never cut down to an
  * arbitrary subset that could leave out the threat nearest the user.
+ *
+ * The body cap and the text caps apply to the resource feeds too (shelters,
+ * USGS water sites, Overpass), whose strings are cached and shown on the map.
  */
 
-/** Largest threat-feed response body accepted, in characters (~bytes). */
+/** Largest feed response body accepted, in characters (~bytes). */
 const MAX_FEED_BODY_CHARS = 32 * 1024 * 1024;
 
 export /** Most features accepted from one threat-feed response. */
@@ -17,6 +20,9 @@ const MAX_FEED_FEATURES = 2000;
 
 export /** Longest threat headline kept, in characters. */
 const MAX_HEADLINE_CHARS = 300;
+
+export /** Longest resource name (a shelter, a water site) kept, in characters. */
+const MAX_NAME_CHARS = 200;
 
 /**
  * Read a response body as JSON, refusing one larger than `maxChars`.
