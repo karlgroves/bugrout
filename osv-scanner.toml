@@ -1,6 +1,8 @@
 # OSV-Scanner ignores.
 #
 # Every entry needs a reason, an exposure argument, and an `ignoreUntil` date.
+# That date is at most 30 days out (repository owner, 2026-12-10): re-measure
+# and re-date on expiry rather than setting a long one.
 # An ignore with no expiry is a permanent suppression, which is how a finding
 # stops being looked at. Re-review on expiry or whenever the dependency chain
 # changes — whichever comes first.
@@ -84,7 +86,9 @@
 # Re-review trigger: a stable Detox 21 that moves to stream-json 3.x, whichever
 # comes first with the expiry below.
 #
-# Re-dated in #378 from 2026-12-05 to 2027-03-05, all three ids. Re-measured on
+# Re-dated in #378 from 2026-12-05 to 2027-03-05, all three ids, then capped at
+# 2027-01-09 on 2026-12-10 by the repository owner's rule that an accepted
+# advisory carries at most a 30-day expiry. Re-measured on
 # 2026-11-30 rather than copied forward: the same override, now resolving
 # stream-json 3.9.0 (the latest, still `"type": "module"`), still kills
 # `detox --version` with `Cannot find module '.../stream-json/src/jsonl/Parser'`.
@@ -93,10 +97,12 @@
 # declares `^1.7.4`. Detox still requires only `stream-json/jsonl/Parser` and
 # bunyamin only `stream-json/streamers/StreamArray.js`. None of the three
 # advisories is withdrawn, and each still lists no fix below 3.5.0 / 3.6.0.
+# Re-checked 2026-12-10 for the cap: detox@latest 20.51.4 (`^1.7.4`),
+# bunyamin@latest 1.6.3 (`^1.7.5`), GHSA-528h still fixed only in 3.5.0.
 
 [[IgnoredVulns]]
 id = "GHSA-528h-pc64-c93x"
-ignoreUntil = 2027-03-05
+ignoreUntil = 2027-01-09
 reason = """stream-json path-filter DoS (CVE-2026-71429). Fixed in 3.5.0, but \
 3.x renamed the entry points, is ESM-only, and replaced the class API Detox \
 calls — pinning it breaks `detox --version` outright, and detox@latest is \
@@ -106,7 +112,7 @@ one. devDependency, local self-produced JSONL input, AV:L availability-only."""
 
 [[IgnoredVulns]]
 id = "GHSA-hqr4-qq8f-hg3x"
-ignoreUntil = 2027-03-05
+ignoreUntil = 2027-01-09
 reason = """stream-json JSONC comment re-scan DoS. Fixed in 3.6.0, which is \
 structurally unreachable for the same reasons as GHSA-528h-pc64-c93x above \
 (3.x breaks Detox; detox@latest declares ^1.7.4). Unreachable anyway: the flaw \
@@ -115,7 +121,7 @@ uses native JSON.parse) nor bunyamin (streamers/StreamArray) loads them."""
 
 [[IgnoredVulns]]
 id = "GHSA-mjw6-4jj6-33hc"
-ignoreUntil = 2027-03-05
+ignoreUntil = 2027-01-09
 reason = """stream-json Assembler prototype pollution via a __proto__ key. Fixed \
 in 3.6.0, unreachable for the same reasons as GHSA-528h-pc64-c93x above. Unlike \
 the two entries above, the vulnerable code is reached: bunyamin parses through \
