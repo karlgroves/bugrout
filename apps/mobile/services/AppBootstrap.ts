@@ -9,6 +9,10 @@
  * 4. Check downloaded tile freshness
  * 5. Load cached threats and resources
  * 6. Determine if onboarding is needed
+ *
+ * Between 2 and 3 it reports a failed database integrity check (#309) and
+ * decides whether the root layout shows the one-time "saved data may be
+ * damaged" notice. If step 2 itself fails, it does this before rejecting.
  */
 
 import { getDatabase } from "@/db/database";
@@ -19,6 +23,7 @@ import {
   initCrashReporting,
   setRegionContext,
 } from "@/services/CrashReporting";
+import { reportDatabaseIntegrity } from "@/services/DatabaseIntegrity";
 import { loadMockDemoData } from "@/services/MockDemoData";
 import { loadCachedResources } from "@/services/resources/ResourceSync";
 import { startSettingsPersistence } from "@/services/SettingsPersistence";
@@ -40,6 +45,8 @@ export interface BootstrapResult {
   needsOnboarding: boolean;
   hasDownloadedTiles: boolean;
   staleTileCount: number;
+  /** Show the one-time notice that saved data may be damaged (#309). */
+  dataDamageNotice: boolean;
 }
 
 /**
@@ -54,7 +61,15 @@ export async function bootstrap(): Promise<BootstrapResult> {
   await getDatabase();
 
   // 2. Load persisted settings and start auto-persistence
-  await loadSettings();
+  try {
+    await loadSettings();
+  } catch (error) {
+    // The damaged table can be `preferences` itself. Report before giving up,
+    // or the failed check from step 1 is lost on every launch (#410 review).
+    // Consent is unknown here, so this goes to the console, never to Sentry.
+    await reportDatabaseIntegrity(false);
+    throw error;
+  }
   startSettingsPersistence();
 
   // 2a. Crash reporting, once the opt-in is known.
@@ -64,7 +79,13 @@ export async function bootstrap(): Promise<BootstrapResult> {
   // The cost is that a failure inside getDatabase() or loadSettings() is not
   // reported to Sentry. That is the right trade: reporting a crash from a user
   // who never agreed to send crash reports is worse than losing the report.
-  initCrashReporting(useSettingsStore.getState().crashReportingOptIn);
+  const crashReportingActive = initCrashReporting(
+    useSettingsStore.getState().crashReportingOptIn,
+  );
+
+  // 2b. A failed integrity check is reported here, after crash reporting, so
+  // it can reach Sentry for a user who opted in. Never deletes anything.
+  const dataDamageNotice = await reportDatabaseIntegrity(crashReportingActive);
 
   // 3. Load saved scenarios
   const scenarios = await getScenarios();
@@ -125,6 +146,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
     needsOnboarding,
     hasDownloadedTiles,
     staleTileCount: staleRegions.length,
+    dataDamageNotice,
   };
 }
 

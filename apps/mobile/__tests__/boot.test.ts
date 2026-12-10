@@ -21,12 +21,15 @@
 
 import { getPreference } from "@/db/queries/preferences";
 import { bootstrap } from "@/services/AppBootstrap";
+import { isDataDamageNoticePending } from "@/services/DatabaseIntegrity";
 import { useMapStore } from "@/stores/useMapStore";
 import { useScenarioStore } from "@/stores/useScenarioStore";
 import { useSettingsStore } from "@/stores/useSettingsStore";
 
 jest.mock("@/db/database", () => ({
   getDatabase: jest.fn().mockResolvedValue({}),
+  getIntegrityCheckFailure: jest.fn().mockReturnValue(null),
+  getCorruptionError: jest.fn().mockReturnValue(null),
 }));
 jest.mock("@/db/queries/preferences", () => ({
   getPreference: jest.fn().mockResolvedValue(null),
@@ -89,6 +92,7 @@ describe("bootstrap — the app starts", () => {
   it("returns a result with every field the root layout reads", async () => {
     const result = await bootstrap();
     expect(Object.keys(result).sort()).toEqual([
+      "dataDamageNotice",
       "hasDownloadedTiles",
       "needsOnboarding",
       "staleTileCount",
@@ -96,6 +100,27 @@ describe("bootstrap — the app starts", () => {
     expect(typeof result.needsOnboarding).toBe("boolean");
     expect(typeof result.hasDownloadedTiles).toBe("boolean");
     expect(typeof result.staleTileCount).toBe("number");
+    expect(result.dataDamageNotice).toBe(false);
+  });
+
+  it("asks the root layout for the damage notice when the integrity check failed (#309)", async () => {
+    const { getIntegrityCheckFailure } = jest.requireMock<{
+      getIntegrityCheckFailure: jest.Mock;
+    }>("@/db/database");
+    getIntegrityCheckFailure.mockReturnValueOnce(["row 1 missing from index"]);
+    const warn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+
+    const result = await bootstrap();
+
+    expect(result.dataDamageNotice).toBe(true);
+    // No opt-in in this test, so the report goes to the console.
+    expect(warn).toHaveBeenCalledWith(
+      "[BugRout] SQLite integrity_check failed:",
+      ["row 1 missing from index"],
+    );
+    warn.mockRestore();
   });
 
   it("requires onboarding when the disclaimer has never been accepted", async () => {
@@ -210,6 +235,94 @@ describe("bootstrap — failure modes reach the caller", () => {
     getDatabase.mockRejectedValueOnce(new Error("sqlite unavailable"));
 
     await expect(bootstrap()).rejects.toThrow("sqlite unavailable");
+  });
+
+  // #410 review (Major), measured with real SQLite: a damaged `scenarios`
+  // page fails the integrity check, the preferences still read and write, and
+  // then `getScenarios()` throws. Bootstrap rejects, so the layout never gets
+  // `dataDamageNotice`. The notice must still be owed (the layout falls back
+  // to the pending flag) and must not be recorded as shown, or every later
+  // launch would stay silent about the damage.
+  it("still owes the damage notice when bootstrap rejects after the check failed", async () => {
+    const { getIntegrityCheckFailure } = jest.requireMock<{
+      getIntegrityCheckFailure: jest.Mock;
+    }>("@/db/database");
+    getIntegrityCheckFailure.mockReturnValueOnce(["row 1 missing from index"]);
+    const { getScenarios } = jest.requireMock<{ getScenarios: jest.Mock }>(
+      "@/db/queries/scenarios",
+    );
+    getScenarios.mockRejectedValueOnce(
+      new Error("database disk image is malformed"),
+    );
+    const { setPreference } = jest.requireMock<{ setPreference: jest.Mock }>(
+      "@/db/queries/preferences",
+    );
+    const warn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+
+    await expect(bootstrap()).rejects.toThrow("malformed");
+
+    expect(isDataDamageNoticePending()).toBe(true);
+    expect(setPreference).not.toHaveBeenCalledWith(
+      "db_integrity_notice_shown",
+      "true",
+    );
+    warn.mockRestore();
+  });
+
+  // #410 review (Major), second round: when `preferences` is the damaged
+  // table, `loadSettings()` throws before the normal report runs. The opt-in
+  // cannot be read either, so the report must go to the console, not Sentry.
+  it("still reports the damage and owes the notice when the settings cannot be read", async () => {
+    const { getIntegrityCheckFailure } = jest.requireMock<{
+      getIntegrityCheckFailure: jest.Mock;
+    }>("@/db/database");
+    getIntegrityCheckFailure.mockReturnValueOnce([
+      "database disk image is malformed",
+    ]);
+    mockGetPreference.mockRejectedValue(
+      new Error("database disk image is malformed"),
+    );
+    const { captureException } = jest.requireMock<{
+      captureException: jest.Mock;
+    }>("@/platform/sentry");
+    const warn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+
+    await expect(bootstrap()).rejects.toThrow("malformed");
+
+    expect(isDataDamageNoticePending()).toBe(true);
+    expect(warn).toHaveBeenCalledWith(
+      "[BugRout] SQLite integrity_check failed:",
+      ["database disk image is malformed"],
+    );
+    expect(captureException).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("owes no damage notice when the settings fail to load on a sound database", async () => {
+    // Start from a notice owed by an earlier failed check, so the assertion
+    // below holds only if this launch's report runs and clears it. Without
+    // this the test would pass with no report at all.
+    const { getIntegrityCheckFailure } = jest.requireMock<{
+      getIntegrityCheckFailure: jest.Mock;
+    }>("@/db/database");
+    getIntegrityCheckFailure.mockReturnValueOnce([
+      "database disk image is malformed",
+    ]);
+    mockGetPreference.mockRejectedValue(new Error("database is locked"));
+    const warn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+    await expect(bootstrap()).rejects.toThrow("locked");
+    expect(isDataDamageNoticePending()).toBe(true);
+    warn.mockRestore();
+
+    await expect(bootstrap()).rejects.toThrow("locked");
+
+    expect(isDataDamageNoticePending()).toBe(false);
   });
 
   it("still boots when Valhalla initialisation fails", async () => {
