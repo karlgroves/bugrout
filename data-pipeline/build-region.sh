@@ -101,14 +101,12 @@ echo ""
 
 # --- Step 6: Extract flood zones ---
 echo "=== Step 6/7: Extract FEMA flood zone data ==="
-# FEMA NFHL data requires downloading state-level shapefiles and converting to GeoJSON.
-# For the pipeline, we generate a placeholder that will be replaced with real data.
+# FEMA NFHL data is not packaged yet (extract-flood-zones.sh is not wired in),
+# so the package gets an empty flood file MARKED as a placeholder (#309): an
+# unmarked empty layer reads as "no flood risk" in the app.
 FLOOD_FILE="$PACKAGE_DIR/${REGION_ID}.flood.geojson"
-if [[ ! -f "$FLOOD_FILE" ]]; then
-  echo '{"type":"FeatureCollection","features":[]}' > "$FLOOD_FILE"
-  echo "  Created placeholder flood GeoJSON (replace with real FEMA NFHL data)"
-  echo "  To get real data: download from https://msc.fema.gov/portal/advanceSearch"
-fi
+FLOOD_PLACEHOLDER="$("$SCRIPT_DIR/fema/flood-file.sh" "$FLOOD_FILE")"
+echo "  Flood data placeholder: $FLOOD_PLACEHOLDER"
 echo ""
 
 # --- Step 7: Assemble package ---
@@ -193,6 +191,9 @@ cat > "$PACKAGE_DIR/manifest.json" << EOF
     "fuel": "${REGION_ID}.fuel.json",
     "geocode": "${REGION_ID}.geocode.sqlite",
     "water": "${REGION_ID}.water.rdb"
+  },
+  "placeholders": {
+    "flood": $FLOOD_PLACEHOLDER
   },
   "sizes": {
     "pmtiles": $PMTILES_SIZE,

@@ -11,6 +11,10 @@
  * The route preview also says when the cached data it checked the route
  * against is older than its refresh interval (#340) — the offline case, where
  * nothing failed because nothing was tried.
+ *
+ * And the map says when the region has no flood data at all (#309): every
+ * region package ships a placeholder flood file, and an empty flood layer
+ * otherwise reads as "no flood risk here".
  */
 
 import { useEffect, useRef } from "react";
@@ -21,7 +25,7 @@ import { staleSources } from "@/services/threats/ThreatFreshness";
 import { useThreatStore } from "@/stores/useThreatStore";
 import { announcePolitely } from "@/utils/announce";
 
-import type { ThreatSource } from "@bugrout/shared";
+import type { ThreatSource, ThreatZone } from "@bugrout/shared";
 
 /** How each source is named to the user. */
 const SOURCE_NAMES: Record<ThreatSource, string> = {
@@ -147,6 +151,52 @@ export function ThreatStatusNotice({
       style={[styles.text, context === "route" && styles.route]}
       accessibilityLiveRegion="polite"
       testID="threat-status"
+    >
+      {message}
+    </Text>
+  );
+}
+
+/**
+ * The map's line for a region with no flood data (#309).
+ *
+ * Flood zones come only from the region package, and no package carries real
+ * FEMA data yet, so with no flood zone loaded the flood layer is not an
+ * answer. A failed load is left to {@link ThreatStatusNotice}, which already
+ * names it.
+ *
+ * Known limit: "no flood zone loaded" stands in for "no flood data". That
+ * holds only while no package carries real data. A real extract with no
+ * high-risk (A/V) zones also loads no zones, so once real FEMA data ships this
+ * must key on the package's placeholder flag, not on the zones.
+ *
+ * @returns "Flood data unavailable offline", or null while flood zones are
+ *   loaded or their load failed.
+ */
+export function floodUnavailableMessage(
+  threatZones: readonly ThreatZone[],
+  failedSources: Partial<Record<ThreatSource, boolean>>,
+): string | null {
+  if (failedSources.fema === true) return null;
+  if (threatZones.some((t) => t.source === "fema")) return null;
+  return "Flood data unavailable offline";
+}
+
+/**
+ * The flood layer's unavailable line on the map, or nothing while flood
+ * zones are loaded (#309). Map only: the route preview's notice stack is
+ * already full (#382).
+ */
+export function FloodDataNotice(): React.JSX.Element | null {
+  const threatZones = useThreatStore((s) => s.threatZones);
+  const failedSources = useThreatStore((s) => s.failedSources);
+  const message = floodUnavailableMessage(threatZones, failedSources);
+  if (message === null) return null;
+  return (
+    <Text
+      style={styles.text}
+      accessibilityLiveRegion="polite"
+      testID="flood-unavailable"
     >
       {message}
     </Text>
