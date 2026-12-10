@@ -17,6 +17,8 @@ import { haversineDistance, projectOntoPolyline } from "@/utils/geo";
 
 import * as Valhalla from "../valhalla/ValhallaModule";
 
+import { RouteUnavailableError } from "./RouteUnavailable";
+import { reportRoutingFailure } from "./RoutingTelemetry";
 import {
   countUnreadableThreats,
   threatsToAvoidancePolygons,
@@ -26,14 +28,34 @@ import { getResourceWaypoints } from "./WaypointInsertion";
 
 import type {
   DroppedStop,
+  GeoJSONPolygon,
   LatLng,
   ResourcePoint,
   Route,
   RouteOptions,
   ResourceStopPreference,
+  ThreatZone,
 } from "@bugrout/shared";
 
 const DEVIATION_THRESHOLD_METERS = 500;
+
+/**
+ * `threatsToAvoidancePolygons`, with a refusal reported to routing telemetry
+ * (#169). A route refused for too many threat areas (#305) is thrown before
+ * any routing request, so ValhallaModule never sees it to report it.
+ */
+function reportedAvoidancePolygons(
+  threatZones: ThreatZone[],
+): GeoJSONPolygon[] {
+  try {
+    return threatsToAvoidancePolygons(threatZones);
+  } catch (err) {
+    if (err instanceof RouteUnavailableError) {
+      reportRoutingFailure(err, "planning");
+    }
+    throw err;
+  }
+}
 
 /**
  * Calculate a route with automatic threat avoidance and resource waypoints.
@@ -58,7 +80,7 @@ export async function calculateSmartRoute(
 
   // Build avoidance polygons from active threats
   const avoidPolygons = avoidanceEnabled
-    ? threatsToAvoidancePolygons(threatZones)
+    ? reportedAvoidancePolygons(threatZones)
     : [];
   // Zones threatsToAvoidancePolygons had to leave out. Nothing is "unavoided"
   // when the driver turned avoidance off: that was their choice.

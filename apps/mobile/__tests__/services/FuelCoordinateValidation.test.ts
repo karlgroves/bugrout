@@ -51,7 +51,8 @@ function respondWith(elements: unknown[]): void {
   global.fetch = jest.fn().mockResolvedValue({
     ok: true,
     status: 200,
-    json: () => Promise.resolve({ elements }),
+    headers: { get: () => null },
+    text: () => Promise.resolve(JSON.stringify({ elements })),
   });
 }
 

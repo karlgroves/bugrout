@@ -34,16 +34,38 @@ interface FloodFeature {
 /** High-risk flood zones (A and V zones) */
 const HIGH_RISK_ZONES = new Set(["A", "AE", "AH", "AO", "AR", "V", "VE"]);
 
+/** A region package's flood GeoJSON, as the data pipeline writes it. */
+interface FloodFeatureCollection {
+  type: "FeatureCollection";
+  features: FloodFeature[];
+  /** Set by build-region.sh when it had no FEMA data to package (#309). */
+  "bugrout:placeholder"?: boolean;
+}
+
+/**
+ * Whether the pipeline marked a region's flood GeoJSON as a placeholder (#309).
+ *
+ * The pipeline has never packaged FEMA data: every region ships an empty
+ * collection, and from #309 on it is marked `"bugrout:placeholder": true`.
+ * Packages published before the marker carry the same empty collection
+ * without it. That needs no check of its own: no features parse to no zones.
+ * Either way the region has no flood data, which is not the same as having no
+ * flood risk.
+ */
+function isMarkedPlaceholder(collection: FloodFeatureCollection): boolean {
+  return collection["bugrout:placeholder"] === true;
+}
+
 /**
  * Load flood zone polygons from the locally stored regional package.
  * Returns only high-risk flood zones (A and V designations).
  *
- * Resolving is a RESULT, so resolving to `[]` means "this region has no
- * high-risk flood zones" and the sync drops the source's cached zones (#338).
- * The production implementation below must therefore REJECT when the package
- * is there but cannot be read or parsed, the way the network feeds do (#288) —
- * "couldn't read it" must not resolve to `[]`, so the `catch` below has to
- * rethrow once it wraps a real read rather than the stub.
+ * Resolves to `[]` when the region has no flood data: no package, no flood
+ * file (the app does not download one yet), or a placeholder. The map then
+ * says flood data is unavailable rather than drawing an empty layer (#309).
+ * A file that is there but cannot be read or parsed REJECTS, the way the
+ * network feeds do (#288), so the sync keeps any cached zones and marks the
+ * source failed instead of treating "couldn't read it" as "no flood zones".
  */
 export async function loadFloodZones(regionId: string): Promise<ThreatZone[]> {
   const region = await getDownloadedRegion(regionId);
@@ -56,19 +78,10 @@ export async function loadFloodZones(regionId: string): Promise<ThreatZone[]> {
   const fileInfo = await FileSystem.getInfoAsync(floodPath);
   if (!fileInfo.exists) return [];
 
-  try {
-    // Read and parse the GeoJSON file
-    // Note: On native this would use FileSystem.readAsStringAsync
-    // For now, the mock returns empty which is correct for web preview
-    return [];
-
-    // Production implementation:
-    // const content = await FileSystem.readAsStringAsync(floodPath);
-    // const collection = JSON.parse(content) as FloodFeatureCollection;
-    // return parseFloodFeatures(collection.features, regionId);
-  } catch {
-    return [];
-  }
+  const content = await FileSystem.readAsStringAsync(floodPath);
+  const collection = JSON.parse(content) as FloodFeatureCollection;
+  if (isMarkedPlaceholder(collection)) return [];
+  return parseFloodFeatures(collection.features, regionId);
 }
 
 /**

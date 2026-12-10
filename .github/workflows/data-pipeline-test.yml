@@ -42,3 +42,6 @@ jobs:
 
       - name: Test extract-geocode.sh
         run: bash data-pipeline/osm/test-extract-geocode.sh
+
+      - name: Test flood-file.sh (placeholder marker, #309)
+        run: bash data-pipeline/fema/test-flood-file.sh

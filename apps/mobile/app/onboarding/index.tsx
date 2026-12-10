@@ -18,6 +18,7 @@ import { StyleSheet, View, Text, Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { withScreenTitle } from "@/components/common/ScreenTitle";
+import { LegalLinks } from "@/components/onboarding/LegalLinks";
 import { OfflineMapStep } from "@/components/onboarding/OfflineMapStep";
 import { buttons, colors, spacing, typography } from "@/constants/theme";
 import { track, Events } from "@/platform/analytics";
@@ -114,6 +115,7 @@ function OnboardingScreen(): React.JSX.Element {
           <Text style={styles.legalHint}>
             By continuing, you agree to our Privacy Policy and Terms of Service.
           </Text>
+          <LegalLinks />
 
           <Pressable
             testID="onboarding-accept-btn"

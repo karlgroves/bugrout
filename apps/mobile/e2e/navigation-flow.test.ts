@@ -24,6 +24,11 @@ describe("Navigation Flow", () => {
   it("should show onboarding on first launch", async () => {
     await expect(element(by.text("BugRout"))).toBeVisible();
     await expect(element(by.text("Important Disclaimer"))).toBeVisible();
+    // The disclaimer the user agrees to must link the documents it names
+    // (#309). toExist rather than toBeVisible: on a short screen they can sit
+    // below the fold of the disclaimer's ScrollView.
+    await expect(element(by.id("onboarding-privacy-link"))).toExist();
+    await expect(element(by.id("onboarding-terms-link"))).toExist();
   });
 
   it("should complete onboarding and show map", async () => {

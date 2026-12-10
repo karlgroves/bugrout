@@ -65,7 +65,8 @@ pnpm run lint:actions
 # brew install osmium-tool). CI runs it on PRs touching data-pipeline/
 # Suites: the fuel extractor, the destination search index extractor (#208),
 # the region id -> Geofabrik slug lookup that keeps pipeline ids and app ids
-# the same set of things (#241), and the region neighbours.
+# the same set of things (#241), the region neighbours, and the flood
+# placeholder marker (#309).
 pnpm run test:pipeline
 
 # Lint all workspaces / autofix
@@ -306,11 +307,13 @@ breaks a listed feature, and re-check it before every submission.
 ## Data Sources (all free/open for MVP)
 
 OSM + Valhalla (road network), NWS api.weather.gov (weather alerts), FEMA NFHL
-(flood zones — **not live**: `FEMAService.loadFloodZones` returns `[]` and
-region packages ship an empty flood GeoJSON), USFS/NIFC (fire perimeters, from
-the WFIGS current-perimeters layer (#356) — the older NIFC layer was withdrawn
-and answered 400), OSM `amenity=fuel` (fuel stations: packaged with each region
-by `data-pipeline/osm/extract-fuel.sh`, refreshed online through Overpass; NREL
+(flood zones — **not live**: the app never downloads the region's flood GeoJSON,
+and region packages ship an empty one marked `"bugrout:placeholder": true` by
+`data-pipeline/fema/flood-file.sh`, so the map says "Flood data unavailable
+offline" (#309)), USFS/NIFC (fire perimeters, from the WFIGS current-perimeters
+layer (#356) — the older NIFC layer was withdrawn and answered 400), OSM
+`amenity=fuel` (fuel stations: packaged with each region by
+`data-pipeline/osm/extract-fuel.sh`, refreshed online through Overpass; NREL
 adds EV/alternative fuels only when a key is set), USGS NWIS (water sources),
 FEMA ESF6-SS open shelters, synced from the Red Cross (shelters; source and
 terms in `services/resources/ShelterService.ts`).
