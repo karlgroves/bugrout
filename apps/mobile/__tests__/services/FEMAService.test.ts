@@ -167,7 +167,7 @@ describe("loadFloodZones — placeholder flood data (#309)", () => {
     await expect(loadFloodZones("md")).resolves.toEqual([]);
   });
 
-  it("treats an unmarked empty file from an older package as a placeholder", async () => {
+  it("loads no zones, and does not reject, from an older package's unmarked empty file", async () => {
     mockReadAsStringAsync.mockResolvedValue(
       '{"type":"FeatureCollection","features":[]}',
     );

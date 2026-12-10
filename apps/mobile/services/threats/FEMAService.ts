@@ -43,20 +43,17 @@ interface FloodFeatureCollection {
 }
 
 /**
- * Whether a region's flood GeoJSON holds no real data (#309).
+ * Whether the pipeline marked a region's flood GeoJSON as a placeholder (#309).
  *
  * The pipeline has never packaged FEMA data: every region ships an empty
  * collection, and from #309 on it is marked `"bugrout:placeholder": true`.
  * Packages published before the marker carry the same empty collection
- * without it, and a statewide NFHL extract is never empty, so an empty
- * collection counts as a placeholder too. Either way the region has no flood
- * data, which is not the same as having no flood risk.
+ * without it. That needs no check of its own: no features parse to no zones.
+ * Either way the region has no flood data, which is not the same as having no
+ * flood risk.
  */
-function isPlaceholderFloodData(collection: FloodFeatureCollection): boolean {
-  return (
-    collection["bugrout:placeholder"] === true ||
-    collection.features.length === 0
-  );
+function isMarkedPlaceholder(collection: FloodFeatureCollection): boolean {
+  return collection["bugrout:placeholder"] === true;
 }
 
 /**
@@ -83,7 +80,7 @@ export async function loadFloodZones(regionId: string): Promise<ThreatZone[]> {
 
   const content = await FileSystem.readAsStringAsync(floodPath);
   const collection = JSON.parse(content) as FloodFeatureCollection;
-  if (isPlaceholderFloodData(collection)) return [];
+  if (isMarkedPlaceholder(collection)) return [];
   return parseFloodFeatures(collection.features, regionId);
 }
 
