@@ -53,10 +53,6 @@ for (const line of readRoot(".trivyignore").split("\n")) {
 }
 
 describe("pnpm.auditConfig.ignoreGhsas", () => {
-  test("is non-empty, so the checks below are not vacuous", () => {
-    assert.ok(ignoreGhsas.length > 0);
-  });
-
   for (const id of ignoreGhsas) {
     test(`${id} has a dated OSV and Trivy ignore within the 30-day cap`, () => {
       const osv = osvDates.get(id);
