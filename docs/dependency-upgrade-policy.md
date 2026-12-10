@@ -690,10 +690,40 @@ because they retire on different signals:
    and no patch bridges the gap. Retires when the _consumer_ changes, not when
    the vulnerable package does.
 
-**One package is in case 2:** `stream-json`, a devDependency of Detox, with the
-evidence for all three grounds recorded in `osv-scanner.toml`. `katex`
-(GHSA-238p-pmpm-9mq7) was recorded here too, on the grounds that its only
-consumer declares `^0.16.0` against a fix in 0.18.2. #378 measured the pin
+**Three packages are in case 2.** `stream-json`, a devDependency of Detox, has
+the evidence for all three grounds recorded in `osv-scanner.toml`. `tar` and
+`glob` joined it in #412, under the repository owner's 2026-12-10 ruling to try
+the override first and ignore only what it measurably breaks, each with a 30-day
+expiry (2027-01-09):
+
+- **`tar` 7.5.24**: 22 advisories (21 high) fixed only in tar 8. The override
+  `tar@<8.0.2` → `>=8.0.2 <9` passed `bundle:check`, `doctor` and the unit
+  tests, but `expo prebuild` failed with
+  `TypeError: extract needs input or file`. tar 8 removed the stream form of
+  `extract()`, and `@expo/cli` 54 pipes the template tarball into that stream.
+  tar is a prod dependency through `expo`, so the 21 high ids are in three lists
+  that must move together: `osv-scanner.toml`, `.trivyignore` (under their CVE
+  ids, with `exp:`) and `pnpm.auditConfig.ignoreGhsas`. The last one has no
+  expiry field, so its 2027-01-09 date lives here, and
+  `security/tests/audit-ignores.security.test.ts` fails if any of its ids lacks
+  a dated entry in the other two lists, on the same date, at most 30 days out.
+  **A patch was not tried.** `Unpack` is still exported and is a stream, so a
+  `pnpm.patchedDependencies` shim on `@expo/cli` is the next thing to try, and
+  it may meet the third ground's bar. The Expo SDK upgrade retires these ignores
+  too: `@expo/cli` 55.0.5 and later have no tar dependency (55.0.0–55.0.4 still
+  declare it).
+- **`glob` 6.0.4 / 7.2.3 / 8.1.0**: GHSA-c6wh-w8c3-cv3g (moderate), fixed only
+  in glob 14.0.6. Widening the existing `glob@>=9 <14.0.6` override to
+  `glob@<14.0.6` passed all four gates, but those gates never load the old-glob
+  consumers. Loaded directly, every one of them breaks, because glob 9 and later
+  export a non-callable object. detox 20.51.4 and test-exclude 6 throw
+  `ERR_INVALID_ARG_TYPE` from `promisify(glob)` at load, and rimraf 2/3's async
+  `glob(p, opts, cb)` throws `glob is not a function`. It is in
+  `osv-scanner.toml` only, because it is moderate and dev-only, so the
+  `--prod --audit-level=high` audit never reports it.
+
+`katex` (GHSA-238p-pmpm-9mq7) was recorded here too, on the grounds that its
+only consumer declares `^0.16.0` against a fix in 0.18.2. #378 measured the pin
 instead of predicting it, found it broke nothing, and replaced the ignore with
 the override described under
 [Unbounded `pnpm` overrides](#unbounded-pnpm-overrides) above: a consumer's
