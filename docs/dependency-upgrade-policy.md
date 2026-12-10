@@ -131,7 +131,7 @@ evidence that a resolved version is the intended one.
 The lesson is narrower than "add a bound": an unbounded override is invisible
 once it drifts, because the resolved version only appears in the lockfile. Diff
 the resolved versions, not just the manifest, whenever an override changes. The
-sweep that bounded every one of them was #126; there are 40 now, and all 40 are
+sweep that bounded every one of them was #126; there are 39 now, and all 39 are
 bounded.
 
 **Bounding an override is half the check. The other half is the consumer.** A
@@ -315,6 +315,11 @@ large expansions, `>=11.0.3 <11.0.8`) and GHSA-c859-jr93-m5j4 (`escape()`
 output, `>=7.4.0 <11.0.8`). 11.0.7 still carries the last two, so the entry is
 now `minimatch@>=7 <11.0.8` → `>=11.0.8 <12`, and every consumer resolves
 11.0.9.
+
+It moved again for GHSA-3924-r96c-gp9w (cache-key weighting bypass, published
+2026-12-04; fixed in 11.0.10, released 2026-11-30), which covers 11.0.9 (#412).
+The entry is now `minimatch@>=7 <11.0.10` → `>=11.0.10 <12`, and every consumer
+resolves 11.0.10.
 
 **A dead override says nothing either.** An entry whose package has left the
 tree, or moved to a release line its selector does not cover, matches nothing
