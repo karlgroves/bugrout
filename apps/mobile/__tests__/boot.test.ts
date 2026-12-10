@@ -303,7 +303,22 @@ describe("bootstrap — failure modes reach the caller", () => {
   });
 
   it("owes no damage notice when the settings fail to load on a sound database", async () => {
+    // Start from a notice owed by an earlier failed check, so the assertion
+    // below holds only if this launch's report runs and clears it. Without
+    // this the test would pass with no report at all.
+    const { getIntegrityCheckFailure } = jest.requireMock<{
+      getIntegrityCheckFailure: jest.Mock;
+    }>("@/db/database");
+    getIntegrityCheckFailure.mockReturnValueOnce([
+      "database disk image is malformed",
+    ]);
     mockGetPreference.mockRejectedValue(new Error("database is locked"));
+    const warn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+    await expect(bootstrap()).rejects.toThrow("locked");
+    expect(isDataDamageNoticePending()).toBe(true);
+    warn.mockRestore();
 
     await expect(bootstrap()).rejects.toThrow("locked");
 
