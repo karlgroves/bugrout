@@ -11,6 +11,8 @@ import {
   withUsableGeometry,
 } from "../../utils/geo";
 
+import { RouteUnavailableError } from "./RouteUnavailable";
+
 import type {
   GeoJSONPolygon,
   LatLng,
@@ -19,24 +21,53 @@ import type {
   UnavoidedThreats,
 } from "@bugrout/shared";
 
+export /**
+ * Most fire and flood polygon parts a route may be planned around (#305).
+ *
+ * Every part is clipped, thinned and ranked on the JS thread inside the route
+ * request, and one feature's MultiPolygon may hold any number of parts, so the
+ * feature cap alone does not bound this. Measured on 2026-12-02 against the
+ * WFIGS perimeter layers the app reads: the current layer held 1,786 parts
+ * nationwide, and every 2026 perimeter to date (8,597 fires) held 19,412,
+ * no more than 2,850 of them in any one state, which is the area a region
+ * downloads. NWS sends one Polygon per alert. The cap is over three times the
+ * busiest state's whole year.
+ */
+const MAX_AVOIDANCE_RINGS = 10_000;
+
 /**
  * Convert active threat zones to Valhalla exclude_polygons format.
  *
  * Every part of a MultiPolygon becomes its own polygon. Fire perimeters are
  * often multi-part, and avoiding only the first part routed straight through
- * the others. The result is unbounded; `boundAvoidancePolygons` fits it to the
- * routing engine's limit when the request is built.
+ * the others. Within `MAX_AVOIDANCE_RINGS` parts nothing is dropped here;
+ * `boundAvoidancePolygons` fits the result to the routing engine's limit when
+ * the request is built.
+ *
+ * Past the cap the route is refused, not planned around a subset (#305): the
+ * parts dropped could be the threat nearest the user, so the driver is told
+ * the route could not be made instead.
  *
  * Geometry is re-validated here as well as at ingest (#287): one non-numeric
  * coordinate would otherwise reshape a zone into a band across the route or
  * drop it, and a `null` geometry would throw and fail every route request.
+ *
+ * @throws RouteUnavailableError (`too_many_threats`) past `MAX_AVOIDANCE_RINGS`.
  */
 export function threatsToAvoidancePolygons(
   threats: ThreatZone[],
 ): GeoJSONPolygon[] {
-  return withUsableGeometry(
+  const avoided = withUsableGeometry(
     threats.filter((t) => t.type === "wildfire" || t.type === "flood"),
-  ).flatMap((t) =>
+  );
+  const parts = avoided.reduce((sum, t) => sum + partCount(t.geometry), 0);
+  if (parts > MAX_AVOIDANCE_RINGS) {
+    throw new RouteUnavailableError(
+      "too_many_threats",
+      `${String(parts)} threat areas exceeds ${String(MAX_AVOIDANCE_RINGS)}`,
+    );
+  }
+  return avoided.flatMap((t) =>
     t.geometry.type === "Polygon"
       ? [t.geometry]
       : t.geometry.coordinates.map((rings) => ({

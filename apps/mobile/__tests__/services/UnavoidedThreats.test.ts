@@ -10,8 +10,10 @@
 
 import * as AvoidanceBudget from "@/services/routing/AvoidanceBudget";
 import { calculateSmartRoute } from "@/services/routing/RouteEngine";
+import * as RoutingTelemetry from "@/services/routing/RoutingTelemetry";
 import {
   countUnreadableThreats,
+  MAX_AVOIDANCE_RINGS,
   withUnavoidedThreats,
 } from "@/services/routing/ThreatAvoidance";
 import {
@@ -263,6 +265,39 @@ describe("calculateSmartRoute", () => {
     const route = await calculateSmartRoute(BALTIMORE, ANNAPOLIS);
 
     expect(route).not.toHaveProperty("unavoidedThreats");
+  });
+
+  it("refuses past the ring cap instead of routing around a subset (#305)", async () => {
+    const report = jest
+      .spyOn(RoutingTelemetry, "reportRoutingFailure")
+      .mockReturnValue(undefined);
+    const square = FAR_AWAY.coordinates;
+    useThreatStore.setState({
+      threatZones: [
+        zone("many", "wildfire", {
+          type: "MultiPolygon",
+          coordinates: Array.from(
+            { length: MAX_AVOIDANCE_RINGS + 1 },
+            () => square,
+          ),
+        }),
+      ],
+    });
+
+    await expect(
+      calculateSmartRoute(BALTIMORE, ANNAPOLIS),
+    ).rejects.toMatchObject({
+      name: "RouteUnavailableError",
+      reason: "too_many_threats",
+    });
+    expect(global.fetch).not.toHaveBeenCalled();
+    // Reported like every other routing failure (#169), as no request.
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: "too_many_threats" }),
+      "planning",
+    );
+    report.mockRestore();
   });
 
   it("carries nothing when the driver turned avoidance off", async () => {
