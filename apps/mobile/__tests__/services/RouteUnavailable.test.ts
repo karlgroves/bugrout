@@ -151,6 +151,7 @@ describe("routeUnavailableMessage", () => {
     "offline",
     "server_error",
     "not_ready",
+    "too_many_threats",
   ];
 
   it.each(reasons)(

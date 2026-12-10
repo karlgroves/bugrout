@@ -31,6 +31,12 @@
     "usecase-runner",
   ],
 
+  // Semgrep rule fixtures. `semgrep --test .semgrep/rules`
+  // (security:semgrep:test) reads each one beside its rule by file name, so
+  // nothing imports them; they hold the `ruleid:` / `ok:` cases that pin a
+  // local rule in both directions (#308).
+  "ignore": [".semgrep/rules/*.ts"],
+
   // No entry for the root workspace on purpose. Knip's default `project` for
   // it is everything at the repo root that is not inside another workspace,
   // which is wider than any glob worth writing by hand — and a hand-written

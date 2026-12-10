@@ -12,6 +12,7 @@
 import { upsertResourcePoints } from "@/db/queries/resources";
 import { elementPosition, overpassQuery } from "@/services/osm/overpass";
 import { timeoutSignal } from "@/utils/abort";
+import { capText, MAX_NAME_CHARS } from "@/utils/feedBounds";
 import { expandBBox, pointInBBox } from "@/utils/geo";
 
 import type { ResourcePoint, BBox } from "@bugrout/shared";
@@ -138,7 +139,7 @@ function parseUSGSRdb(rdbText: string, regionId: string): ResourcePoint[] {
     resources.push({
       id: `usgs-${siteNo}`,
       type: "water",
-      name: name.trim(),
+      name: capText(name.trim(), MAX_NAME_CHARS),
       lat,
       lng,
       address: null,

@@ -260,7 +260,7 @@ backport — `glob@13.0.7`, the `v13-legacy` release, is still reported affected
 so `glob@>=9 <14.0.2` → `>=14.0.2 <15` moves every 13.x copy onto 14.x, outside
 the `^13.0.0` that `@expo/cli`, `@expo/config`, `@expo/config-plugins`,
 `@expo/fingerprint` and `@expo/metro-config` all declare, at their latest
-releases too. That is the first of two deliberate exceptions to "same major as
+releases too. That is the first of three deliberate exceptions to "same major as
 its replacement" above, and to ADR 0007's current-major bound, made in #302. It
 is still bounded on both sides, so it cannot drift on to 15.
 
@@ -272,6 +272,13 @@ resolve 14.0.3 through their own links; `pnpm run doctor` passes 18/18;
 70 sources** under glob 13.0.6 and 14.0.3, which is the check that the
 file-walking these packages do still finds the same files. Retire the entry when
 an Expo SDK declares glob 14 itself.
+
+The floor has since moved within 14.x, which crosses no major and needs no new
+approval. GHSA-qxr8-q827-836c (`ignore` patterns skip the `braceExpandMax`
+limit, `>=13.0.5 <14.0.6`, published 2026-12-01) covers 14.0.3 (#396), so the
+entry is now `glob@>=9 <14.0.6` → `>=14.0.6 <15`, and every consumer resolves
+14.0.6. glob 14.0.6 declares `minimatch@^11.0.5`, which the `minimatch` floor
+below (11.0.8, #398) already satisfies, so glob's own copy stays on 11.0.9.
 
 **A second entry crosses a major on purpose: `minimatch`.** GHSA-g3hv-75wg-m249
 (globparts amplification) covers minimatch 7.0.0 up to the fix in 11.0.1 with no
@@ -300,6 +307,39 @@ messages), which covers typescript-estree, sonarjs and import-x;
 `pnpm run doctor` and `pnpm run bundle:check` pass. Retire the entry when
 typescript-estree, eslint-plugin-sonarjs and the Expo SDK packages declare
 minimatch 11 (typescript-estree's 8.72.3-alpha canary already does).
+
+The floor has since moved within 11.x, which crosses no major and needs no new
+approval. Three advisories cover 11.0.3 (#398): GHSA-cf2h-pxjq-68xw (quadratic
+compile time, `>=11.0.0 <11.0.7`), GHSA-hqmv-qgp3-jx75 (the pattern cache keeps
+large expansions, `>=11.0.3 <11.0.8`) and GHSA-c859-jr93-m5j4 (`escape()`
+output, `>=7.4.0 <11.0.8`). 11.0.7 still carries the last two, so the entry is
+now `minimatch@>=7 <11.0.8` → `>=11.0.8 <12`, and every consumer resolves
+11.0.9.
+
+It moved again for GHSA-3924-r96c-gp9w (cache-key weighting bypass, published
+2026-12-04; fixed in 11.0.10, released 2026-11-30), which covers 11.0.9 (#412).
+The entry is now `minimatch@>=7 <11.0.10` → `>=11.0.10 <12`, and every consumer
+resolves 11.0.10.
+
+**A third entry crosses a release line on purpose: `katex`.**
+GHSA-238p-pmpm-9mq7 (inherited options treated as trusted once
+`Object.prototype` is polluted) is fixed in 0.18.2 with no 0.16.x backport, so
+`katex@>=0.11 <0.18.2` → `>=0.18.2 <0.19` moves the one copy in the tree from
+0.16.47 to 0.18.10. That is outside the `^0.16.0` its only consumer declares —
+`micromark-extension-math@3.1.0`, reached through `markdownlint`, still the
+latest release — and 0.18 is a breaking line for a 0.x package. The repository
+owner approved it on 2026-11-30 (#378) as the third exception to ADR 0007's
+current-major bound. It is bounded on both sides, so it cannot drift on to 0.19.
+
+It was exercised, not argued. `pnpm run markdownlint` output is byte-identical
+under 0.16.47 and 0.18.10 (27 files, 0 issues); `micromark` with
+`micromark-extension-math`'s `mathHtml()` still renders display and inline math
+to KaTeX markup with 0.18.10 loaded through the extension's own link; and
+osv-scanner then reports the katex ignore as unused, so it was deleted. The move
+also swaps katex's `commander` from 8.3.0 to 15.1.0, which needs Node ≥22.12
+(`engines` here is `^22.22.2 || >=24.15.0`) and is loaded only by katex's CLI,
+never by `katex.js`. Retire the entry when `micromark-extension-math` declares
+katex 0.18 itself, or when markdownlint stops depending on it.
 
 **A dead override says nothing either.** An entry whose package has left the
 tree, or moved to a release line its selector does not cover, matches nothing
@@ -640,10 +680,9 @@ because they retire on different signals:
    exists; `osv-scanner.toml` records how each one left. `sprintf-js`
    (GHSA-hp3w-g68c-fv3c) is in this case too, reached through `argparse` in
    Jest's coverage config loading; it is moderate, below the `pnpm audit` gate,
-   so it needs no `ignoreGhsas` entry. `deepmerge` (GHSA-gcqx-w48m-w2h4) is the
-   one osv-scanner entry in this case: 4.3.1 is the latest release and is
-   affected, and its consumers (`@expo/config`, `jest-config`) merge only this
-   repository's own config files. See
+   so it needs no `ignoreGhsas` entry. `deepmerge` (GHSA-gcqx-w48m-w2h4) was the
+   last osv-scanner entry in this case; the advisory was withdrawn upstream on
+   2026-11-16 and the entry was removed in #396. See
    [`image-size`](#image-size--how-an-unfixed-advisory-retired) below for how an
    entry in this case retires.
 2. **A fixed version exists but is structurally unreachable** — pinning it
@@ -651,13 +690,17 @@ because they retire on different signals:
    and no patch bridges the gap. Retires when the _consumer_ changes, not when
    the vulnerable package does.
 
-**Two packages are in case 2:** `katex`, reached only through markdownlint's
-math syntax extension, whose only consumer declares `^0.16.0` against a fix in
-0.18.2; and `stream-json`, a devDependency of Detox, with the evidence for all
-three grounds recorded in `osv-scanner.toml`. `minimatch` (GHSA-g3hv-75wg-m249)
-was a third until #350, and left the way this case says an entry does — the
-consumer changed: `eslint-plugin-import-x@4.18.0` accepts minimatch 11, so the
-override that used to break ESLint now holds (see
+**One package is in case 2:** `stream-json`, a devDependency of Detox, with the
+evidence for all three grounds recorded in `osv-scanner.toml`. `katex`
+(GHSA-238p-pmpm-9mq7) was recorded here too, on the grounds that its only
+consumer declares `^0.16.0` against a fix in 0.18.2. #378 measured the pin
+instead of predicting it, found it broke nothing, and replaced the ignore with
+the override described under
+[Unbounded `pnpm` overrides](#unbounded-pnpm-overrides) above: a consumer's
+declared range is not evidence that the pin breaks it. `minimatch`
+(GHSA-g3hv-75wg-m249) was in case 2 until #350, and left the way this case says
+an entry does — the consumer changed: `eslint-plugin-import-x@4.18.0` accepts
+minimatch 11, so the override that used to break ESLint now holds (see
 [Unbounded `pnpm` overrides](#unbounded-pnpm-overrides) above).
 `decode-uri-component` was recorded there too, by PR #120, on the grounds that
 `0.5.0` is ESM-only and its only consumer `query-string@7.1.3` is CommonJS. Both

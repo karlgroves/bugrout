@@ -13,6 +13,7 @@ import { act, fireEvent, render } from "@testing-library/react-native";
 import { Alert } from "react-native";
 
 import DestinationScreen from "@/app/destination/index";
+import { useMapStore } from "@/stores/useMapStore";
 
 import type { LatLng } from "@bugrout/shared";
 
@@ -87,6 +88,7 @@ beforeEach(() => {
   mockGetPosition.mockReset().mockResolvedValue({ position: BALTIMORE });
   mockPosition = BALTIMORE;
   mockParams = {};
+  useMapStore.getState().setDroppedPin(null);
 });
 
 describe("destination picker — one tap from destination to preview", () => {
@@ -182,7 +184,7 @@ describe("destination picker — one tap from destination to preview", () => {
 
 describe("destination picker — a pin dropped on the map", () => {
   it("offers Preview route, which routes to the pin", async () => {
-    mockParams = { pinLat: "39.300000", pinLng: "-76.600000" };
+    useMapStore.getState().setDroppedPin({ lat: 39.3, lng: -76.6 });
     const screen = await render(<DestinationScreen />);
 
     const button = await screen.findByLabelText("Preview route");
@@ -197,5 +199,28 @@ describe("destination picker — a pin dropped on the map", () => {
       undefined,
     );
     expect(mockReplace).toHaveBeenCalledWith("/route-preview");
+  });
+
+  it("consumes the pin, so the next Bug Out opens an empty picker", async () => {
+    useMapStore.getState().setDroppedPin({ lat: 39.3, lng: -76.6 });
+    const screen = await render(<DestinationScreen />);
+    await screen.findByLabelText("Preview route");
+
+    // A picker opened from the Bug Out FAB with an empty store shows no pin
+    // ("has no Route & Go step" above), so clearing it is what matters.
+    expect(useMapStore.getState().droppedPin).toBeNull();
+  });
+
+  // The pin used to arrive as pinLat/pinLng route params, which are also a
+  // bugrout://destination deep link: any app or web page could open the
+  // picker with a destination of its choosing already selected (#307).
+  it("ignores pinLat/pinLng params, so a crafted deep link opens an empty picker", async () => {
+    mockParams = { pinLat: "39.300000", pinLng: "-76.600000" };
+    const screen = await render(<DestinationScreen />);
+    await screen.findByLabelText("Use plan: Mom's house");
+
+    expect(screen.queryByTestId("preview-route-button")).toBeNull();
+    expect(screen.queryByText(/Map pin/)).toBeNull();
+    expect(mockCalculateRoute).not.toHaveBeenCalled();
   });
 });
