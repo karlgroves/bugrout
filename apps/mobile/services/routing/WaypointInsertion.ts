@@ -207,7 +207,10 @@ export async function getResourceWaypoints(
 /**
  * Sample points along a polyline at regular intervals.
  */
-function sampleRoute(coordinates: LatLng[], intervalMeters: number): LatLng[] {
+export function sampleRoute(
+  coordinates: LatLng[],
+  intervalMeters: number,
+): LatLng[] {
   const first = coordinates[0];
   if (!first) return [];
 
