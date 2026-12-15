@@ -7,13 +7,18 @@
  * through a threat area, is held instead. It does not stop what is being
  * spoken, so it queues behind a turn already in progress, and nothing stops
  * it: prompts given while it is held queue behind it in turn. The hold ends
- * when the device reports the held prompt done, stopped or failed.
+ * when the device reports the held prompt done, stopped or failed, or after
+ * {@link HOLD_LIMIT_MS} if it never reports, so one lost callback cannot stop
+ * the guidance replacing stale prompts for the rest of the trip.
  */
 
 import * as Speech from "@/platform/speech";
 
-/** The held prompts that have not finished yet, one token each. */
-const held = new Set<symbol>();
+/** The longest a held prompt holds back the prompts after it. */
+const HOLD_LIMIT_MS = 15_000;
+
+/** The held prompts that have not finished yet, each with its time limit. */
+const held = new Map<symbol, ReturnType<typeof setTimeout>>();
 
 /**
  * Speak one voice-guidance prompt.
@@ -34,6 +39,7 @@ export function speakGuidance(text: string, hold = false): void {
 
 /** Stop all guidance speech, held prompts included, at the end of a trip. */
 export function silenceGuidance(): void {
+  for (const limit of held.values()) clearTimeout(limit);
   held.clear();
   Speech.stop();
 }
@@ -41,9 +47,10 @@ export function silenceGuidance(): void {
 /** Hold until this prompt ends, however it ends. */
 function finishHandlers(): Speech.SpeechCallbacks {
   const token = Symbol("held prompt");
-  held.add(token);
   const finish = (): void => {
+    clearTimeout(held.get(token));
     held.delete(token);
   };
+  held.set(token, setTimeout(finish, HOLD_LIMIT_MS));
   return { onDone: finish, onStopped: finish, onError: finish };
 }

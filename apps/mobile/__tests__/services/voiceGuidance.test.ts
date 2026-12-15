@@ -86,6 +86,21 @@ describe("speakGuidance", () => {
     expect(mockStop).not.toHaveBeenCalled();
   });
 
+  it("stops holding after the time limit if the device never reports", () => {
+    jest.useFakeTimers();
+    try {
+      speakGuidance("Warning", true);
+      jest.advanceTimersByTime(14_999);
+      speakGuidance("Turn left");
+      expect(mockStop).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(1);
+      speakGuidance("Turn right");
+      expect(mockStop).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("drops every hold when the trip's speech is silenced", () => {
     speakGuidance("Warning", true);
     silenceGuidance();
