@@ -169,8 +169,17 @@ describe("the failed-refresh notice on the route preview", () => {
     expect(screen.getByTestId("threat-status")).toBeTruthy();
     expect(screen.getByTestId("threat-stale")).toBeTruthy();
     expect(failedCalls(queued)).toHaveLength(1);
-    expect(queued).toHaveBeenCalledTimes(4);
     expect(plain).not.toHaveBeenCalled();
+    // iOS speaks a queue in call order, so this is what a VoiceOver user
+    // hears, and it must follow the notices' order on the screen.
+    const heard = queued.mock.calls.map(([message]) => message);
+    expect(heard).toHaveLength(4);
+    expect(heard[0]).toMatch(/^No fuel stop on this route/);
+    expect(heard[1]).toBe(FIRE_FAILED);
+    expect(heard[2]).toMatch(/^Weather alerts last updated 3 days ago/);
+    expect(heard[3]).toMatch(
+      /^2 threat areas on this trip could not be avoided/,
+    );
   });
 
   it("makes the plain announcement on web, which has no queued one", async () => {

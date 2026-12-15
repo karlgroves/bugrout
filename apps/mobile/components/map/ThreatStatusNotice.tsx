@@ -121,9 +121,9 @@ function useAnnounceOnChange(message: string | null): void {
  * Announced as well as rendered (#381), like the other notices on the route
  * preview: accessibilityLiveRegion is Android-only, and iOS VoiceOver does not
  * announce a view just because it appeared. Queued through announcePolitely,
- * because the dropped-stop and unavoided-threat notices can announce on the
- * same screen for the same route, and an unqueued announcement on iOS cuts off
- * whichever one is already speaking.
+ * because the dropped-stop, failed-refresh and unavoided-threat notices can
+ * announce on the same screen for the same route, and an unqueued announcement
+ * on iOS cuts off whichever one is already speaking.
  */
 export function StaleThreatNotice(): React.JSX.Element | null {
   const dataAsOf = useThreatStore((s) => s.dataAsOf);
