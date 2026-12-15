@@ -27,7 +27,10 @@ interface OnDeviceResultsNoticeProps {
   onlineMiss: OnlineMiss | null;
 }
 
-/** The text that replaces the action once an online search has come back empty. */
+/**
+ * What the notice says when an online search found nothing (the action goes)
+ * or could not be sent (the action stays, to retry).
+ */
 const MISS_TEXT: Record<OnlineMiss, string> = {
   none: "Nothing more found online.",
   failed: "Couldn't search online. Check your connection and try again.",
