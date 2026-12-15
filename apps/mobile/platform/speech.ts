@@ -5,16 +5,32 @@
 
 import { Platform } from "react-native";
 
+/** Called by expo-speech when an utterance ends. */
+export interface SpeechCallbacks {
+  /** It was spoken to the end. */
+  onDone?: () => void;
+  /** It was cut off by stop(). */
+  onStopped?: () => void;
+  /** It could not be spoken. */
+  onError?: () => void;
+}
+
+/** What {@link speak} passes on to expo-speech. */
+interface SpeakOptions extends SpeechCallbacks {
+  language?: string;
+  rate?: number;
+  pitch?: number;
+}
+
 /**
  * Speaks the given text aloud via expo-speech, logging to the console as a
- * fallback on web / in Expo Go.
+ * fallback on web / in Expo Go. The fallback reports the utterance done at
+ * once, so a caller waiting on onDone is never left waiting.
  */
-export function speak(
-  text: string,
-  options?: { language?: string; rate?: number; pitch?: number },
-): void {
+export function speak(text: string, options?: SpeakOptions): void {
   if (Platform.OS === "web") {
     console.log("[BugRout Mock TTS]", text);
+    options?.onDone?.();
     return;
   }
   try {
@@ -23,6 +39,7 @@ export function speak(
     Speech.speak(text, options);
   } catch {
     console.log("[BugRout Mock TTS]", text);
+    options?.onDone?.();
   }
 }
 

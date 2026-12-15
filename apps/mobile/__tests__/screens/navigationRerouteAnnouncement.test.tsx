@@ -27,10 +27,10 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ routeId: "reroute-announcement" }),
 }));
 
-const mockSpeak = jest.fn<undefined, [string]>();
+const mockSpeak = jest.fn<undefined, [string, object | undefined]>();
 jest.mock("@/platform/speech", () => ({
-  speak: (text: string) => {
-    mockSpeak(text);
+  speak: (text: string, options?: object) => {
+    mockSpeak(text, options);
   },
   stop: jest.fn(),
 }));
@@ -156,6 +156,11 @@ async function fix(): Promise<void> {
   });
 }
 
+/** Everything sent to the speaker, in order. */
+function spoken(): string[] {
+  return mockSpeak.mock.calls.map(([text]) => text);
+}
+
 /** How many times "Route updated" was sent to the speaker. */
 function routeUpdatedCount(): number {
   return mockSpeak.mock.calls.filter(([text]) => text === "Route updated")
@@ -187,6 +192,9 @@ describe("navigation screen reroute announcement (#344)", () => {
 
     expect(useRouteStore.getState().activeRoute?.id).toBe("recalculated");
     expect(routeUpdatedCount()).toBe(1);
+    // A plain reroute prompt is not held: the next turn may replace it.
+    const call = mockSpeak.mock.calls.find(([t]) => t === "Route updated");
+    expect(call?.[1]).not.toHaveProperty("onDone");
     await view.unmount();
   });
 
@@ -230,10 +238,14 @@ describe("navigation screen unavoided threat areas (#380)", () => {
 
     await addFuelStop();
 
-    // One utterance in the controller's own voice queue, not a second prompt.
-    expect(
-      mockSpeak.mock.calls.filter(([t]) => t === THREAT_PROMPT),
-    ).toHaveLength(1);
+    // One utterance in the controller's voice guidance, not a second prompt,
+    // and held, so the next turn prompt queues behind it instead of cutting
+    // it off.
+    const threatCalls = mockSpeak.mock.calls.filter(
+      ([t]) => t === THREAT_PROMPT,
+    );
+    expect(threatCalls).toHaveLength(1);
+    expect(threatCalls[0]?.[1]).toHaveProperty("onDone", expect.any(Function));
     expect(routeUpdatedCount()).toBe(0);
     const notice = screen.getByTestId("unavoided-threats");
     expect(notice).toHaveTextContent(
@@ -262,7 +274,7 @@ describe("navigation screen unavoided threat areas (#380)", () => {
       await new Promise((resolve) => setImmediate(resolve));
     });
 
-    expect(mockSpeak).toHaveBeenCalledWith(THREAT_PROMPT);
+    expect(spoken()).toContain(THREAT_PROMPT);
     await view.unmount();
   });
 
@@ -276,7 +288,7 @@ describe("navigation screen unavoided threat areas (#380)", () => {
 
     await addFuelStop();
 
-    expect(mockSpeak).not.toHaveBeenCalledWith(THREAT_PROMPT);
+    expect(spoken()).not.toContain(THREAT_PROMPT);
     expect(routeUpdatedCount()).toBe(1);
     // Still shown: the new route leaves one area unavoided.
     expect(screen.getByTestId("unavoided-threats")).toHaveTextContent(

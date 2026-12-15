@@ -24,7 +24,6 @@
 import { track, Events } from "@/platform/analytics";
 import * as Haptics from "@/platform/haptics";
 import * as KeepAwake from "@/platform/keepAwake";
-import * as Speech from "@/platform/speech";
 import { captureError } from "@/services/CrashReporting";
 import { sendSignal } from "@/services/crowd/CrowdSignal";
 import {
@@ -40,8 +39,9 @@ import { haversineDistance } from "@/utils/geo";
 
 import { allManeuvers, maneuverInstruction } from "./directions";
 import { MANEUVER_PASSED_THRESHOLD, maneuverIndexAhead } from "./ManeuverAhead";
-import { rerouteSpeech } from "./rerouteSpeech";
+import { REROUTE_THREAT_PROMPT, rerouteSpeech } from "./rerouteSpeech";
 import { createTripFollowers } from "./TripFollowers";
+import { silenceGuidance, speakGuidance } from "./voiceGuidance";
 
 import type { LatLng, Route, RouteManeuver } from "@bugrout/shared";
 
@@ -228,7 +228,7 @@ async function teardown(silence: boolean): Promise<void> {
     steps.push([
       "speech",
       () => {
-        Speech.stop();
+        silenceGuidance();
       },
     ]);
   }
@@ -269,7 +269,9 @@ export function updateRoute(newRoute: Route): void {
   state.needsResync = true;
   state.resumeFromIndex = 0;
 
-  announceVoice(speech);
+  // Held, so it neither cuts off a turn being spoken nor is cut off by the
+  // next one.
+  announceVoice(speech, speech === REROUTE_THREAT_PROMPT);
 }
 
 /**
@@ -505,18 +507,11 @@ function startGps(highFreq: boolean): Promise<void> {
 }
 
 /**
- * Speak text via device TTS.
+ * Speak text via device TTS. A new prompt stops the one in progress unless
+ * a held prompt is speaking; see voiceGuidance.
  */
-function announceVoice(text: string): void {
+function announceVoice(text: string, hold = false): void {
   if (!useSettingsStore.getState().voiceEnabled) return;
-
-  // Stop any current speech before starting new
-  Speech.stop();
-  Speech.speak(text, {
-    language: "en",
-    rate: 0.9,
-    pitch: 1.0,
-  });
-
+  speakGuidance(text, hold);
   emit({ type: "voice", text });
 }

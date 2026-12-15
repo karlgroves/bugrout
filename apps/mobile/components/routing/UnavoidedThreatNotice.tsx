@@ -20,8 +20,9 @@
  *
  * The navigation screen shows it too, for the route being driven (#380). There
  * it is not announced: the controller says "Route updated. It may pass through
- * a threat area." in the voice guidance's own queue, so the notice cannot
- * interrupt a spoken turn, and the live region carries it on Android.
+ * a threat area." in the voice guidance, held so that it neither cuts off a
+ * spoken turn nor is cut off by the next one (voiceGuidance), and the live
+ * region carries the notice on Android.
  */
 
 import { useEffect, useRef } from "react";
