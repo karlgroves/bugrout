@@ -9,6 +9,7 @@
  */
 
 import * as Speech from "@/platform/speech";
+import { captureError } from "@/services/CrashReporting";
 import * as NavController from "@/services/navigation/NavigationController";
 
 import type { LocationCallback } from "@/services/location/LocationTracker";
@@ -218,5 +219,60 @@ describe("NavigationController start() races (#347)", () => {
     expect(mockStopTracking).not.toHaveBeenCalled();
     expect(spoken()).toEqual(["Head south on Oak Ave"]);
     expect(NavController.isActive()).toBe(true);
+  });
+
+  it("a trip that ends late does not release a trip started meanwhile", async () => {
+    // Trip A's keep-awake lands while trip B is replacing it, so A finds no
+    // trip and releases. Trip B then starts before A's release finishes.
+    const awakeA = deferred();
+    const teardownA = deferred();
+    const releaseA = deferred();
+    mockActivate.mockReturnValueOnce(awakeA.promise);
+    mockDeactivate
+      .mockReturnValueOnce(teardownA.promise)
+      .mockReturnValueOnce(releaseA.promise);
+    const calls: string[] = [];
+    mockStartTracking.mockImplementation(() => {
+      calls.push("start");
+      return Promise.resolve();
+    });
+    mockStopTracking.mockImplementation(() => {
+      calls.push("stop");
+      return Promise.resolve();
+    });
+
+    const startA = NavController.start(routeA, jest.fn());
+    await flush();
+    const startB = NavController.start(routeB, jest.fn());
+    await flush();
+    awakeA.resolve();
+    await flush();
+    teardownA.resolve();
+    await startB;
+    releaseA.resolve();
+    await startA;
+    await flush();
+
+    // Nothing stops GPS after trip B starts it.
+    expect(calls.slice(calls.lastIndexOf("start") + 1)).toEqual([]);
+    expect(NavController.isActive()).toBe(true);
+  });
+
+  it("a failed release for a stopped trip is reported, not thrown", async () => {
+    const awake = deferred();
+    mockActivate.mockReturnValueOnce(awake.promise);
+
+    const starting = NavController.start(routeA, jest.fn());
+    await flush();
+    await NavController.stop();
+    mockDeactivate.mockRejectedValueOnce(
+      new Error("keep-awake release failed"),
+    );
+    awake.resolve();
+
+    await expect(starting).resolves.toBeUndefined();
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), {
+      stage: "navigation-release-keep-awake",
+    });
   });
 });

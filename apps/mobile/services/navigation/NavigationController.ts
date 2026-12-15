@@ -471,12 +471,17 @@ async function handleGpsFrequency(
  * trip left, release the keep-awake and stop the subscription it opened. If a
  * newer trip is running, leave both: it holds the same keep-awake tag, and
  * `onLocationUpdate` feeds whichever trip is current, so stopping would cut
- * off that trip's GPS.
+ * off that trip's GPS. A newer trip can start during either await here, so
+ * each release checks again just before it runs. A failed keep-awake release
+ * is reported, not thrown: this trip was already stopped or replaced.
  */
 async function releaseIfStopped(): Promise<void> {
   if (state) return;
-  await KeepAwake.deactivate(KEEP_AWAKE_TAG);
   await stopTracking(onLocationUpdate);
+  if (isActive()) return;
+  await KeepAwake.deactivate(KEEP_AWAKE_TAG).catch((err: unknown) => {
+    reportFailure(err, "navigation-release-keep-awake");
+  });
 }
 
 /** Start GPS in high-frequency or battery-saving mode. */
