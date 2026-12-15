@@ -3,11 +3,13 @@
  *
  * Three input modes:
  * 1. Saved plans, then destinations saved in Settings (quick-select, #187)
- * 2. Address search via Nominatim (online only, sent when the search is
- *    submitted, never while typing — see services/geocoding/Geocoder.ts, which
- *    owns the request and refuses to make it before the disclaimer is
- *    accepted). Nominatim's usage policy forbids client-side auto-complete
- *    outright, so the request is tied to an explicit submit (#208).
+ * 2. Address search: the downloaded regions' own indexes first, then
+ *    Nominatim (sent when the search is submitted, never while typing — see
+ *    services/geocoding/Geocoder.ts, which owns the request and refuses to make
+ *    it before the disclaimer is accepted). Nominatim's usage policy forbids
+ *    client-side auto-complete outright, so the request is tied to an explicit
+ *    submit (#208). When the downloaded maps have matches, nothing is sent
+ *    unless the user taps "Search online" (OnDeviceResultsNotice).
  * 3. Recent destinations from SQLite
  *
  * Tapping a destination routes to it and opens the route preview, whose Go is
@@ -34,6 +36,10 @@ import {
 
 import { LoadingOverlay } from "@/components/common/LoadingOverlay";
 import { withScreenTitle } from "@/components/common/ScreenTitle";
+import {
+  OnDeviceResultsNotice,
+  type OnlineMiss,
+} from "@/components/routing/OnDeviceResultsNotice";
 import { RouteUnavailableNotice } from "@/components/routing/RouteUnavailableNotice";
 import { GEOCODER_ATTRIBUTION } from "@/constants/legal";
 import { colors, spacing, typography, touchTarget } from "@/constants/theme";
@@ -51,20 +57,16 @@ import { useLocation } from "@/hooks/useLocation";
 import { useRoute } from "@/hooks/useRoute";
 import {
   searchDestinations,
+  searchOnline,
   SearchSupersededError,
+  type GeocodeResult,
 } from "@/services/geocoding/Geocoder";
 import { useMapStore } from "@/stores/useMapStore";
 import { useScenarioStore } from "@/stores/useScenarioStore";
+import { announcePolitely } from "@/utils/announce";
 import { placeKey } from "@/utils/geo";
 
 import type { LatLng, Scenario } from "@bugrout/shared";
-
-interface GeocodingResult {
-  displayName: string;
-  shortName: string;
-  lat: number;
-  lng: number;
-}
 
 /** Shortest query that is worth sending to the geocoder. */
 const MIN_QUERY_LENGTH = 3;
@@ -88,7 +90,9 @@ function DestinationScreen(): React.JSX.Element {
   const { position, getPosition, error: locationError } = useLocation(false);
   const { calculateRoute, calculateRouteWithStops } = useRoute();
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<GeocodingResult[]>([]);
+  const [results, setResults] = useState<GeocodeResult[]>([]);
+  // Set when "Search online" found nothing; the on-device results stay.
+  const [onlineMiss, setOnlineMiss] = useState<OnlineMiss | null>(null);
   const [searching, setSearching] = useState(false);
   const [noResults, setNoResults] = useState(false);
   const [recents, setRecents] = useState<RecentDestinationRow[]>([]);
@@ -149,6 +153,7 @@ function DestinationScreen(): React.JSX.Element {
     setQuery(text);
     setResults([]);
     setNoResults(false);
+    setOnlineMiss(null);
   }, []);
 
   /**
@@ -178,18 +183,16 @@ function DestinationScreen(): React.JSX.Element {
   const searchAddress = useCallback(async (q: string) => {
     setSearching(true);
     setNoResults(false);
+    setOnlineMiss(null);
     try {
       // Gated on the disclaimer inside the service: this is the only place a
       // user-typed string leaves the device, and the disclaimer is where the
       // policy disclosing that is shown.
       const found = await searchDestinations(q);
-      if (found.length === 0) {
-        setNoResults(true);
-        setResults([]);
-      } else {
-        setResults(found);
-        setNoResults(false);
-      }
+      setResults(found);
+      setNoResults(found.length === 0);
+      // The list changes without focus moving, so say what changed.
+      announcePolitely(resultsAnnouncement(found, q));
     } catch (err) {
       // A newer search took this one's turn; it will update the list.
       if (err instanceof SearchSupersededError) return;
@@ -197,6 +200,35 @@ function DestinationScreen(): React.JSX.Element {
     }
     setSearching(false);
   }, []);
+
+  /**
+   * "Search online", after on-device results: the only way a query that the
+   * downloaded maps matched reaches Nominatim (#208). When it finds nothing,
+   * or cannot be sent, the on-device results stay and the notice says so.
+   */
+  const searchAddressOnline = useCallback(async () => {
+    const q = query.trim();
+    if (searching || q.length < MIN_QUERY_LENGTH) return;
+    setSearching(true);
+    try {
+      const found = await searchOnline(q);
+      if (found.length > 0) setResults(found);
+      setOnlineMiss(found.length > 0 ? null : "none");
+      announcePolitely(
+        found.length > 0
+          ? resultsAnnouncement(found, q)
+          : "Nothing more found online",
+      );
+    } catch (err) {
+      // Superseded means another search answers; anything else is a miss.
+      // Either way this search is over, so the button must not stay locked.
+      if (!(err instanceof SearchSupersededError)) {
+        setOnlineMiss("failed");
+        announcePolitely("Couldn't search online");
+      }
+    }
+    setSearching(false);
+  }, [query, searching]);
 
   /**
    * Route to a destination and open the preview. Called by tapping any
@@ -337,6 +369,16 @@ function DestinationScreen(): React.JSX.Element {
         <Text style={styles.attribution} testID="search-attribution">
           {GEOCODER_ATTRIBUTION}
         </Text>
+      ) : null}
+
+      {results[0]?.source === "device" ? (
+        <OnDeviceResultsNotice
+          onSearchOnline={() => {
+            void searchAddressOnline();
+          }}
+          disabled={searching}
+          onlineMiss={onlineMiss}
+        />
       ) : null}
 
       {noResults && !searching ? (
@@ -557,9 +599,24 @@ function DestinationScreen(): React.JSX.Element {
   );
 }
 
+/**
+ * What a screen reader hears when search results arrive.
+ *
+ * @param found - The results.
+ * @param q - What was searched for.
+ * @returns The announcement.
+ */
+function resultsAnnouncement(found: GeocodeResult[], q: string): string {
+  if (found.length === 0) return `No results found for ${q}`;
+  const count = `${String(found.length)} ${found.length === 1 ? "result" : "results"}`;
+  return found[0]?.source === "device"
+    ? `${count} from your downloaded maps. Search online is available.`
+    : `${count} found`;
+}
+
 /** Build the heterogeneous list data. */
 function buildListData(
-  results: GeocodingResult[],
+  results: GeocodeResult[],
   scenarios: Scenario[],
   saved: SavedDestination[],
   recents: RecentDestinationRow[],

@@ -200,8 +200,9 @@ Screens (`app/` directory — Expo Router file-based routing):
   deviation detection, emergency SMS, advisory badge, battery warning
 - `app/route-preview/index.tsx` — Route confirmation: distance, ETA, threat
   warnings, resource stops, Go/Back buttons
-- `app/destination/index.tsx` — Destination picker: Nominatim geocoding,
-  scenario quick-select, recent destinations
+- `app/destination/index.tsx` — Destination picker: search of the downloaded
+  regions' indexes with a "Search online" (Nominatim) action, Nominatim when
+  they have no match, scenario quick-select, recent destinations
 - `app/downloads/index.tsx` — Offline tile download manager with progress bars,
   storage info, stale warnings
 - `app/scenarios/edit.tsx` — Scenario editor (name, destination, fuel/water stop

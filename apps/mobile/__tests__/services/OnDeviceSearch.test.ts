@@ -15,6 +15,7 @@ import {
   closeGeocodeIndex,
   searchOnDevice,
   toMatchQuery,
+  withGeocodeIndexClosed,
 } from "@/services/geocoding/OnDeviceSearch";
 
 import type { SQLiteDatabase } from "@/platform/sqlite";
@@ -173,6 +174,7 @@ describe("searchOnDevice", () => {
 
     expect(results).toEqual([
       {
+        source: "device",
         displayName: "120 Main Street, Annapolis, Maryland, 21401",
         shortName: "120 Main Street, Annapolis",
         lat: 38.97,
@@ -240,5 +242,25 @@ describe("searchOnDevice", () => {
 
     await closeGeocodeIndex("md");
     expect(db.closeAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("caches no handle on a file that is being replaced", async () => {
+    const old = install("md", MARYLAND);
+    mockRegions.mockResolvedValue([region("md", "Maryland")]);
+    await searchOnDevice("main");
+
+    // A search while the new file downloads must not reopen the old one.
+    const during = await withGeocodeIndexClosed("md", async () => {
+      const found = await searchOnDevice("main");
+      install("md", MARYLAND.slice(0, 1)); // the swap
+      return found;
+    });
+
+    expect(during).toEqual([]);
+    expect(old.closeAsync).toHaveBeenCalledTimes(1);
+    expect(mockOpen).toHaveBeenCalledTimes(1);
+    // After the swap, the next search opens the new file.
+    await expect(searchOnDevice("main")).resolves.toHaveLength(1);
+    expect(mockOpen).toHaveBeenCalledTimes(2);
   });
 });

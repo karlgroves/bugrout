@@ -24,8 +24,8 @@ import { sha256Hex } from "@/platform/crypto";
 import * as FileSystem from "@/platform/fileSystem";
 import { captureError } from "@/services/CrashReporting";
 import {
-  closeGeocodeIndex,
   geocodeIndexFileName,
+  withGeocodeIndexClosed,
 } from "@/services/geocoding/OnDeviceSearch";
 import { loadPackagedFuelStations } from "@/services/resources/FuelService";
 import { useMapStore } from "@/stores/useMapStore";
@@ -324,13 +324,14 @@ async function downloadSearchIndex(
   onProgress: (bytesWritten: number) => void,
 ): Promise<void> {
   try {
-    // The open handle must go before the file under it is replaced.
-    await closeGeocodeIndex(region.id);
-    await downloadFileResumable(
-      `${TILE_SERVER_BASE}/v1/tiles/${region.id}/geocode`,
-      `${regionDir}${geocodeIndexFileName(region.id)}`,
-      onProgress,
-      { bytes: region.geocodeSize, md5: region.geocodeMd5 },
+    // Closed for the whole download, so no search caches the old file (#208).
+    await withGeocodeIndexClosed(region.id, () =>
+      downloadFileResumable(
+        `${TILE_SERVER_BASE}/v1/tiles/${region.id}/geocode`,
+        `${regionDir}${geocodeIndexFileName(region.id)}`,
+        onProgress,
+        { bytes: region.geocodeSize, md5: region.geocodeMd5 },
+      ),
     );
   } catch (error) {
     captureError(error instanceof Error ? error : new Error(String(error)), {
@@ -344,12 +345,13 @@ async function downloadSearchIndex(
  * Delete a downloaded region's tiles from device storage.
  */
 export async function deleteRegion(regionId: string): Promise<void> {
-  await closeGeocodeIndex(regionId);
   const regionDir = `${TILES_DIR}${regionId}/`;
-  const dirInfo = await FileSystem.getInfoAsync(regionDir);
-  if (dirInfo.exists) {
-    await FileSystem.deleteAsync(regionDir, { idempotent: true });
-  }
+  await withGeocodeIndexClosed(regionId, async () => {
+    const dirInfo = await FileSystem.getInfoAsync(regionDir);
+    if (dirInfo.exists) {
+      await FileSystem.deleteAsync(regionDir, { idempotent: true });
+    }
+  });
 
   await dbDeleteDownloadedRegion(regionId);
   await deleteResourcesByRegion(regionId);

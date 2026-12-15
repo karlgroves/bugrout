@@ -65,7 +65,7 @@ jest.mock("@/services/geocoding/Geocoder", () => ({
 
 /** Build a geocoder result. */
 function match(displayName: string, lat: number, lng: number): GeocodeResult {
-  return { displayName, shortName: displayName, lat, lng };
+  return { source: "online", displayName, shortName: displayName, lat, lng };
 }
 
 const MOMS: SavedDestination = {

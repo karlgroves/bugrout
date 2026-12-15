@@ -6,7 +6,8 @@
  * region's addresses, settlements and named places, built by
  * `data-pipeline/osm/extract-geocode.sh`. Searching it needs no network, and
  * nothing typed leaves the device. `Geocoder.searchDestinations` asks here
- * first and goes to Nominatim only when no downloaded region has a match.
+ * first and goes to Nominatim only when no downloaded region has a match;
+ * otherwise the picker offers an online search the user has to ask for.
  *
  * The index file's schema is the pipeline's, version 1:
  * `places(id, kind, name, housenumber, street, city, postcode, lat, lon)` with
@@ -51,6 +52,13 @@ const SEARCH_SQL = `SELECT p.kind, p.name, p.housenumber, p.street, p.city,
 
 /** Open index handles by region id; `null` when the region has no index. */
 const openIndexes = new Map<string, Promise<SQLiteDatabase | null>>();
+
+/**
+ * How many changes to each region's index file are in progress. A region
+ * listed here is never opened, so no handle can be cached on a file that is
+ * about to be replaced or deleted.
+ */
+const changing = new Map<string, number>();
 
 /**
  * The file name of a region's search index inside its tiles directory.
@@ -108,6 +116,7 @@ function toGeocodeResult(row: PlaceRow, regionName: string): GeocodeResult {
     Boolean(part),
   );
   return {
+    source: "device",
     displayName: [...parts, ...tail].join(", "),
     shortName,
     lat: row.lat,
@@ -135,6 +144,7 @@ function regionDirectory(region: DownloadedRegion): string {
  * @returns The open index, or `null` when the region has none.
  */
 function openIndex(region: DownloadedRegion): Promise<SQLiteDatabase | null> {
+  if (changing.has(region.id)) return Promise.resolve(null);
   const cached = openIndexes.get(region.id);
   if (cached) return cached;
   const opening = (async () => {
@@ -161,6 +171,33 @@ export async function closeGeocodeIndex(regionId: string): Promise<void> {
   openIndexes.delete(regionId);
   const db = await opening.catch(() => null);
   await db?.closeAsync().catch(() => undefined);
+}
+
+/**
+ * Replace or delete a region's index file with the index closed throughout.
+ *
+ * Closing it only beforehand is not enough: replacing the file means a
+ * download of minutes, and a search in that time would reopen the old file
+ * and cache a handle that outlives the swap. While `change` runs, searches
+ * skip the region (and go online, as for a region with no index).
+ *
+ * @param regionId - The region id.
+ * @param change - Replaces or deletes the file.
+ * @returns What `change` returns.
+ */
+export async function withGeocodeIndexClosed<T>(
+  regionId: string,
+  change: () => Promise<T>,
+): Promise<T> {
+  changing.set(regionId, (changing.get(regionId) ?? 0) + 1);
+  try {
+    await closeGeocodeIndex(regionId);
+    return await change();
+  } finally {
+    const left = (changing.get(regionId) ?? 1) - 1;
+    if (left > 0) changing.set(regionId, left);
+    else changing.delete(regionId);
+  }
 }
 
 /**
@@ -201,6 +238,8 @@ export async function searchOnDevice(query: string): Promise<GeocodeResult[]> {
   const found = await Promise.all(
     regions.map((region) => searchRegion(region, match)),
   );
+  // bm25 is scaled by each index's own document statistics, so ordering rows
+  // from two regions' indexes by score is approximate.
   return found
     .flat()
     .sort((a, b) => a.row.score - b.row.score)

@@ -3,8 +3,10 @@
  * (`OnDeviceSearch.ts`, #208), then Nominatim.
  *
  * This is the only place in BugRout where a user-typed string leaves the
- * device, and since #208 it leaves only when no downloaded region has a match. Nominatim (operated by the OpenStreetMap Foundation) receives the
- * search query and, unavoidably, the requesting IP address. In an evacuation
+ * device. Since #208 it leaves only when no downloaded region has a match, or
+ * when the user asks for an online search after seeing the on-device matches.
+ * Nominatim (operated by the OpenStreetMap Foundation) receives the search
+ * query and, unavoidably, the requesting IP address. In an evacuation
  * app, where a person is trying to go is plausibly the most sensitive thing the
  * app handles, so the call is centralized here rather than inlined in a screen
  * — one place to gate, one place to audit, one place to disclose.
@@ -91,7 +93,14 @@ async function takeRequestSlot(): Promise<void> {
 
 /** A single geocoding result, already reduced to what the picker renders. */
 export interface GeocodeResult {
-  /** Full Nominatim display name. */
+  /**
+   * Where the result came from: a downloaded region's index, which sent
+   * nothing, or Nominatim. The picker offers an online search only after
+   * on-device results, because a match inside the region can hide the place
+   * the user meant outside it (#208).
+   */
+  source: "device" | "online";
+  /** Full display name: Nominatim's, or the index row's with its region. */
   displayName: string;
   /** Shortened "road, city, state" label for the list row. */
   shortName: string;
@@ -187,10 +196,15 @@ function streetOf(address: NominatimAddress): string | undefined {
  * Search the downloaded regions' indexes, or failing that Nominatim, for
  * destinations matching a typed query.
  *
- * On-device results win outright: when any downloaded region matches, nothing
+ * When any downloaded region matches, those results are returned and nothing
  * is sent, so a search inside a downloaded region works offline and stays on
  * the device. Nominatim is asked only when no region matches (a place outside
  * every downloaded region, or a region whose package predates the index).
+ *
+ * A match inside the region does not mean the user meant it: with Maryland
+ * downloaded, "washington" finds Washington Boulevard, not the city. So the
+ * picker shows on-device results with a "Search online" action, which calls
+ * {@link searchOnline} only when the user taps it (#208).
  *
  * Refuses to transmit anything until the disclaimer has been accepted. The
  * screen redirect in `app/_layout.tsx` already keeps a first-launch user away
@@ -215,6 +229,37 @@ export async function searchDestinations(
   const onDevice = await searchOnDevice(query).catch(() => []);
   if (onDevice.length > 0) return onDevice;
 
+  return requestSearch(query);
+}
+
+/**
+ * Search Nominatim only, skipping the downloaded regions: the picker's
+ * "Search online" action, for a place the on-device results do not cover.
+ *
+ * Gated on the disclaimer and the rate limit exactly as
+ * {@link searchDestinations} is.
+ *
+ * @param query - The user's typed search string.
+ * @returns Matching destinations, or an empty array when the request fails.
+ * @throws {DisclaimerNotAcceptedError} When the disclaimer has not been accepted.
+ * @throws {SearchSupersededError} When a newer search replaced this one before
+ *   it was sent.
+ */
+export async function searchOnline(query: string): Promise<GeocodeResult[]> {
+  if (!(await hasAcceptedDisclaimer())) {
+    throw new DisclaimerNotAcceptedError();
+  }
+  return requestSearch(query);
+}
+
+/**
+ * Send a search to Nominatim, under the rate limit. Callers check the
+ * disclaimer first.
+ *
+ * @param query - The user's typed search string.
+ * @returns Matching destinations, or an empty array when the request fails.
+ */
+async function requestSearch(query: string): Promise<GeocodeResult[]> {
   const params = new URLSearchParams({
     q: query,
     format: "json",
@@ -234,6 +279,7 @@ export async function searchDestinations(
 
   const data = (await resp.json()) as NominatimResult[];
   return data.map((d) => ({
+    source: "online",
     displayName: d.display_name,
     shortName: buildShortName(d.address, d.display_name),
     lat: parseFloat(d.lat),

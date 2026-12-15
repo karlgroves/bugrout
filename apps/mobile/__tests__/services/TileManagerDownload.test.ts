@@ -104,9 +104,27 @@ jest.mock("@/services/CrashReporting", () => ({
     mockCaptureError(error, context);
   },
 }));
-const mockCloseGeocodeIndex = jest.fn((_regionId: string) => Promise.resolve());
+/**
+ * Each time a region's index was held closed: the region, and how many moves
+ * had been made when it closed and when it reopened.
+ */
+const mockClosedSpans: { regionId: string; from: number; to: number }[] = [];
 jest.mock("@/services/geocoding/OnDeviceSearch", () => ({
-  closeGeocodeIndex: (regionId: string) => mockCloseGeocodeIndex(regionId),
+  withGeocodeIndexClosed: async (
+    regionId: string,
+    change: () => Promise<unknown>,
+  ) => {
+    const from = mockMoveAsync.mock.calls.length;
+    try {
+      return await change();
+    } finally {
+      mockClosedSpans.push({
+        regionId,
+        from,
+        to: mockMoveAsync.mock.calls.length,
+      });
+    }
+  },
   geocodeIndexFileName: (regionId: string) => `${regionId}.geocode.sqlite`,
 }));
 jest.mock("@/platform/analytics", () => ({
@@ -223,7 +241,6 @@ describe("downloadRegion", () => {
     };
     const FUEL_PATH = "file:///docs/tiles/md/md.fuel.json";
 
-    /** Every URL the download requested. */
     beforeEach(() => {
       mockReadAsStringAsync.mockResolvedValue(FUEL);
     });
@@ -496,6 +513,7 @@ describe("downloadRegion", () => {
       );
     });
   });
+
   describe("destination search index (#208)", () => {
     const INDEX_PATH = "file:///docs/tiles/md/md.geocode.sqlite";
     const INDEX_PART_PATH = `${INDEX_PATH}.part`;
@@ -507,6 +525,7 @@ describe("downloadRegion", () => {
     };
 
     beforeEach(() => {
+      mockClosedSpans.length = 0;
       respondWith(200);
       mockPartSizes.set(INDEX_PART_PATH, WITH_INDEX.geocodeSize ?? 0);
       mockPartMd5s.set(INDEX_PART_PATH, WITH_INDEX.geocodeMd5 ?? "");
@@ -527,14 +546,17 @@ describe("downloadRegion", () => {
       });
     });
 
-    it("closes the open index before its file is replaced", async () => {
+    it("keeps the index closed until its file has been replaced", async () => {
       await downloadRegion(WITH_INDEX);
 
-      expect(mockCloseGeocodeIndex).toHaveBeenCalledWith("md");
-      const closedAt = mockCloseGeocodeIndex.mock.invocationCallOrder[0] ?? 0;
-      const movedAt =
-        mockMoveAsync.mock.invocationCallOrder.at(-1) ?? Number.NaN;
-      expect(closedAt).toBeLessThan(movedAt);
+      const swap = mockMoveAsync.mock.calls.findIndex(
+        ([options]) => options.to === INDEX_PATH,
+      );
+      expect(swap).toBeGreaterThanOrEqual(0);
+      // The swap is the move made while the index was held closed.
+      expect(mockClosedSpans).toEqual([
+        { regionId: "md", from: swap, to: swap + 1 },
+      ]);
     });
 
     it("discards an index whose MD5 doesn't match, keeping the map", async () => {

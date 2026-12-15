@@ -12,6 +12,7 @@ import {
   DisclaimerNotAcceptedError,
   buildShortName,
   searchDestinations,
+  searchOnline,
 } from "@/services/geocoding/Geocoder";
 import { searchOnDevice } from "@/services/geocoding/OnDeviceSearch";
 
@@ -93,6 +94,7 @@ describe("searchDestinations — disclaimer gate", () => {
 
     expect(results).toEqual([
       {
+        source: "online",
         displayName: "120 Main St, Oakland, CA, USA",
         shortName: "120 Main St, Oakland, CA",
         lat: 37.8044,
@@ -131,6 +133,7 @@ describe("searchDestinations — disclaimer gate", () => {
 
 describe("searchDestinations — on-device index first (#208)", () => {
   const ON_DEVICE = {
+    source: "device" as const,
     displayName: "120 Main Street, Annapolis, Maryland, 21401",
     shortName: "120 Main Street, Annapolis",
     lat: 38.97,
@@ -170,6 +173,19 @@ describe("searchDestinations — on-device index first (#208)", () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("answers 'washington' from Maryland and sends nothing on its own", async () => {
+    // Measured against the real Maryland index: these are what it returns.
+    mockSearchOnDevice.mockResolvedValueOnce([
+      { ...ON_DEVICE, shortName: "Washington Boulevard, Baltimore" },
+      { ...ON_DEVICE, shortName: "Mount Washington" },
+    ]);
+
+    const found = await searchDestinations("washington");
+
+    expect(found.map((r) => r.source)).toEqual(["device", "device"]);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it("does not search the index before the disclaimer is accepted", async () => {
     mockGetPreference.mockResolvedValue(null);
 
@@ -177,6 +193,62 @@ describe("searchDestinations — on-device index first (#208)", () => {
       DisclaimerNotAcceptedError,
     );
     expect(mockSearchOnDevice).not.toHaveBeenCalled();
+  });
+});
+
+describe("searchOnline — the picker's 'Search online' action (#208)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetPreference.mockResolvedValue("true");
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve([
+            {
+              display_name: "Washington, District of Columbia, United States",
+              lat: "38.8950",
+              lon: "-77.0365",
+              address: { city: "Washington", state: "District of Columbia" },
+            },
+          ]),
+      }),
+    ) as unknown as typeof fetch;
+  });
+
+  it("asks Nominatim even when a downloaded region has a match", async () => {
+    mockSearchOnDevice.mockResolvedValue([
+      {
+        source: "device",
+        displayName: "Washington Boulevard, Baltimore, Maryland",
+        shortName: "Washington Boulevard, Baltimore",
+        lat: 39.27,
+        lng: -76.65,
+      },
+    ]);
+
+    const found = await searchOnline("washington");
+
+    expect(found).toEqual([
+      {
+        source: "online",
+        displayName: "Washington, District of Columbia, United States",
+        shortName: "Washington, District of Columbia",
+        lat: 38.895,
+        lng: -77.0365,
+      },
+    ]);
+    expect(mockSearchOnDevice).not.toHaveBeenCalled();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing before the disclaimer is accepted", async () => {
+    mockGetPreference.mockResolvedValue(null);
+
+    await expect(searchOnline("washington")).rejects.toBeInstanceOf(
+      DisclaimerNotAcceptedError,
+    );
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });
 
