@@ -1,43 +1,14 @@
 /**
- * ELF model tests — test the weight computation logic directly.
- * We inline the function to avoid module resolution issues with jest-expo preset.
+ * ELF model tests, run against the shipped scoring in
+ * packages/elf-model/src/train.ts rather than a copy of it (#308).
  */
-/* eslint-disable complexity -- pre-existing; tracked in docs/tech-debt.md (computeELF: inlined copy of weight-table scoring with many factor branches) */
 
-interface RoadSegmentFeatures {
-  edgeId: string;
-  roadClass: number;
-  laneCount: number;
-  popProximity: number;
-  evacOriginProximity: number;
-  isRamp: boolean;
-  isBridgeOrTunnel: boolean;
-  historicalADT: number;
-}
+import {
+  computeELF,
+  trainELFWeights,
+} from "../../../../packages/elf-model/src/train";
 
-function computeELF(features: RoadSegmentFeatures): number {
-  let elf = 1.0;
-  const classMultiplier: Record<number, number> = {
-    0: 6.0,
-    1: 4.5,
-    2: 3.0,
-    3: 2.0,
-    4: 1.5,
-    5: 1.2,
-    6: 1.0,
-  };
-  elf *= classMultiplier[features.roadClass] ?? 1.0;
-  if (features.popProximity < 5) elf *= 1.5;
-  else if (features.popProximity < 20) elf *= 1.2;
-  if (features.evacOriginProximity < 10) elf *= 1.4;
-  else if (features.evacOriginProximity < 30) elf *= 1.2;
-  if (features.isRamp) elf *= 1.3;
-  if (features.isBridgeOrTunnel) elf *= 1.5;
-  if (features.historicalADT > 50000) elf *= 1.4;
-  else if (features.historicalADT > 20000) elf *= 1.2;
-  if (features.roadClass <= 2 && features.laneCount <= 2) elf *= 1.3;
-  return Math.min(10.0, Math.max(1.0, elf));
-}
+import type { RoadSegmentFeatures } from "../../../../packages/elf-model/src/features";
 
 const baseFeatures: RoadSegmentFeatures = {
   edgeId: "test-edge",
@@ -107,7 +78,8 @@ describe("computeELF", () => {
       isBridgeOrTunnel: true,
       historicalADT: 100000,
     });
-    expect(maxELF).toBeLessThanOrEqual(10.0);
+    // Unclamped this is ~44.7; the clamp is what holds it at 10.
+    expect(maxELF).toBe(10.0);
 
     // Minimum penalty scenario
     const minELF = computeELF({
@@ -120,7 +92,9 @@ describe("computeELF", () => {
       isBridgeOrTunnel: false,
       historicalADT: 100,
     });
-    expect(minELF).toBeGreaterThanOrEqual(1.0);
+    // Every factor is at least 1.0, so the lower clamp cannot act: this pins
+    // the all-neutral product (residential, far, quiet), not the floor itself.
+    expect(minELF).toBe(1.0);
   });
 
   it("residential roads far from evac zones get low ELF", () => {
@@ -131,5 +105,49 @@ describe("computeELF", () => {
       evacOriginProximity: 100,
     });
     expect(elf).toBeLessThan(2.0);
+  });
+
+  it("scores busier roads as more congested, not less", () => {
+    const quiet = computeELF(baseFeatures);
+    const busy = computeELF({ ...baseFeatures, historicalADT: 30000 });
+    const busiest = computeELF({ ...baseFeatures, historicalADT: 80000 });
+    expect(busy).toBeCloseTo(quiet * 1.2, 10);
+    expect(busiest).toBeCloseTo(quiet * 1.4, 10);
+  });
+
+  it("scores roads nearer people and evacuation origins as more congested", () => {
+    const far = computeELF(baseFeatures);
+    expect(computeELF({ ...baseFeatures, popProximity: 10 })).toBeCloseTo(
+      far * 1.2,
+      10,
+    );
+    expect(computeELF({ ...baseFeatures, popProximity: 2 })).toBeCloseTo(
+      far * 1.5,
+      10,
+    );
+    expect(
+      computeELF({ ...baseFeatures, evacOriginProximity: 20 }),
+    ).toBeCloseTo(far * 1.2, 10);
+    expect(computeELF({ ...baseFeatures, evacOriginProximity: 5 })).toBeCloseTo(
+      far * 1.4,
+      10,
+    );
+  });
+
+  it("applies the documented tertiary-road multiplier", () => {
+    expect(computeELF(baseFeatures)).toBe(1.5);
+  });
+});
+
+describe("trainELFWeights", () => {
+  it("keys each multiplier by its edge id, in input order", () => {
+    const weights = trainELFWeights([
+      { ...baseFeatures, edgeId: "a" },
+      { ...baseFeatures, edgeId: "b", roadClass: 0, laneCount: 4 },
+    ]);
+    expect(weights).toEqual([
+      { edgeId: "a", multiplier: 1.5 },
+      { edgeId: "b", multiplier: 6.0 },
+    ]);
   });
 });
