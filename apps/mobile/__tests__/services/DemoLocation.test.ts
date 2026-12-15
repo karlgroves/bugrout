@@ -138,14 +138,20 @@ describe("startDemoDrive", () => {
 describe("LocationTracker with the demo location on", () => {
   const route = { coordinates: ROUTE } as unknown as Route;
 
+  let fixes: LocationUpdate[] = [];
+  const collect = (u: LocationUpdate): void => {
+    fixes.push(u);
+  };
+
   beforeEach(() => {
+    fixes = [];
     jest.useFakeTimers();
     mockRequestForeground.mockReset();
     useSettingsStore.setState({ demoLocation: true });
     useRouteStore.setState({ activeRoute: null, status: "idle" });
   });
   afterEach(async () => {
-    await stopTracking();
+    await stopTracking(collect);
     useSettingsStore.setState({ demoLocation: false });
     jest.useRealTimers();
   });
@@ -158,8 +164,7 @@ describe("LocationTracker with the demo location on", () => {
 
   it("stays at the origin while a route is only previewed", async () => {
     useRouteStore.setState({ activeRoute: route, status: "previewing" });
-    const fixes: LocationUpdate[] = [];
-    await startTracking((u) => fixes.push(u));
+    await startTracking(collect);
     jest.advanceTimersByTime(3000);
     // Without this, emitting nothing at all would pass the loop below.
     expect(fixes.length).toBeGreaterThan(1);
@@ -168,8 +173,7 @@ describe("LocationTracker with the demo location on", () => {
 
   it("drives the route once the trip is under way", async () => {
     useRouteStore.setState({ activeRoute: route, status: "active" });
-    const fixes: LocationUpdate[] = [];
-    await startTracking((u) => fixes.push(u));
+    await startTracking(collect);
     jest.advanceTimersByTime(5000);
     // On the route (its first leg runs due north along -76.61), not the origin.
     expect(fixes.at(-1)?.position.lng).toBeCloseTo(-76.61, 6);
@@ -178,9 +182,8 @@ describe("LocationTracker with the demo location on", () => {
   });
 
   it("stops emitting when tracking stops", async () => {
-    const fixes: LocationUpdate[] = [];
-    await startTracking((u) => fixes.push(u));
-    await stopTracking();
+    await startTracking(collect);
+    await stopTracking(collect);
     const count = fixes.length;
     jest.advanceTimersByTime(5000);
     expect(fixes).toHaveLength(count);

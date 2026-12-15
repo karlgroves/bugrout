@@ -29,6 +29,8 @@ jest.mock("@/platform/location", () => ({
 }));
 
 describe("startTracking with a rejecting location module", () => {
+  const onUpdate = jest.fn();
+
   beforeEach(() => {
     jest.clearAllMocks();
     useSettingsStore.setState({ demoLocation: false });
@@ -36,14 +38,14 @@ describe("startTracking with a rejecting location module", () => {
   });
 
   afterEach(async () => {
-    await stopTracking();
+    await stopTracking(onUpdate);
     jest.restoreAllMocks();
   });
 
   it("rejects when the permission request rejects", async () => {
     mockRequestForeground.mockRejectedValue(new Error("request failed"));
 
-    await expect(startTracking(jest.fn())).rejects.toThrow("request failed");
+    await expect(startTracking(onUpdate)).rejects.toThrow("request failed");
     expect(mockWatchPosition).not.toHaveBeenCalled();
   });
 
@@ -55,7 +57,7 @@ describe("startTracking with a rejecting location module", () => {
       new Error("Location provider is unavailable"),
     );
 
-    await expect(startTracking(jest.fn())).rejects.toThrow(
+    await expect(startTracking(onUpdate)).rejects.toThrow(
       "Location provider is unavailable",
     );
     // Removed by startTracking itself, not left for a later stopTracking().
@@ -67,7 +69,7 @@ describe("startTracking with a rejecting location module", () => {
     mockWatchHeading.mockRejectedValue(new Error("no magnetometer"));
     mockWatchPosition.mockResolvedValue({ remove: jest.fn() });
 
-    await expect(startTracking(jest.fn())).resolves.toBeUndefined();
+    await expect(startTracking(onUpdate)).resolves.toBeUndefined();
     expect(mockWatchPosition).toHaveBeenCalledTimes(1);
   });
 });
