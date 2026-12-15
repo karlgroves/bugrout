@@ -1,10 +1,10 @@
 /**
- * Tests for NavigationController's maneuver flattening, run against the
- * controller's own function rather than a copy of it (#308).
- * These do not start GPS.
+ * Tests for the maneuver flattening NavigationController uses, run against
+ * the real function rather than a copy of it (#308). It lives in
+ * directions.ts since #380. These do not start GPS.
  */
 
-import { getAllManeuvers } from "@/services/navigation/NavigationController";
+import { allManeuvers } from "@/services/navigation/directions";
 
 import type { Route } from "@bugrout/shared";
 
@@ -72,9 +72,9 @@ const testRoute: Route = {
   summary: "Main St, Oak Ave",
 };
 
-describe("getAllManeuvers", () => {
+describe("allManeuvers", () => {
   it("flattens maneuvers from all legs", () => {
-    const maneuvers = getAllManeuvers(testRoute);
+    const maneuvers = allManeuvers(testRoute);
     expect(maneuvers).toHaveLength(4);
     expect(maneuvers[0]!.type).toBe("depart");
     expect(maneuvers[1]!.type).toBe("turn-right");
@@ -83,7 +83,7 @@ describe("getAllManeuvers", () => {
   });
 
   it("preserves maneuver order across legs", () => {
-    const maneuvers = getAllManeuvers(testRoute);
+    const maneuvers = allManeuvers(testRoute);
     expect(maneuvers[0]!.instruction).toBe("Head north on Main St");
     expect(maneuvers[3]!.instruction).toBe("You have arrived");
   });

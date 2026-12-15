@@ -28,6 +28,31 @@ export interface DirectionStep {
 }
 
 /**
+ * Every maneuver of a route, across all its legs, in driving order. Its index
+ * is NavigationController's maneuver index.
+ *
+ * @param route - The route to flatten.
+ * @returns The maneuvers, in order.
+ */
+export function allManeuvers(route: Route): RouteManeuver[] {
+  return route.legs.flatMap((leg) => leg.maneuvers);
+}
+
+/**
+ * The instruction of one maneuver of a route.
+ *
+ * @param route - The route.
+ * @param index - Its index in {@link allManeuvers}.
+ * @returns The instruction, or null when there is no such maneuver.
+ */
+export function maneuverInstruction(
+  route: Route,
+  index: number,
+): string | null {
+  return allManeuvers(route)[index]?.instruction ?? null;
+}
+
+/**
  * Every maneuver of a route as a directions step, with running totals.
  *
  * @param route - The route to list.

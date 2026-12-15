@@ -90,6 +90,16 @@ describe("unavoidedThreatMessage", () => {
     expect(message).toMatch(/^Threat areas could not be avoided on this route/);
     expect(message).not.toMatch(/\d/);
   });
+
+  it("gives advice for the trip in progress on the navigation screen", () => {
+    // "Before you set off" is wrong once the driver is moving (#380).
+    const message = unavoidedThreatMessage(2, "navigation");
+    expect(message).toMatch(
+      /^2 threat areas on this trip could not be avoided/,
+    );
+    expect(message).toMatch(/Watch for threat areas ahead/);
+    expect(message).not.toMatch(/before you set off/);
+  });
 });
 
 describe("the route preview", () => {
