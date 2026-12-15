@@ -56,7 +56,13 @@ jest.mock("@/services/geocoding/Geocoder", () => ({
  * Build a geocoder result.
  */
 function match(displayName: string, lat: number, lng: number): GeocodeResult {
-  return { displayName, shortName: displayName.split(",")[0] ?? "", lat, lng };
+  return {
+    source: "online",
+    displayName,
+    shortName: displayName.split(",")[0] ?? "",
+    lat,
+    lng,
+  };
 }
 
 const SPRINGFIELD_IL = match("Springfield, Illinois, USA", 39.78, -89.65);

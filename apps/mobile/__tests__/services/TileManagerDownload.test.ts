@@ -18,6 +18,10 @@
  * the manifest gives before it replaces anything, and a package whose routing
  * archive fails is recorded as incomplete, not as current with a path to a
  * file that does not exist.
+ *
+ * And for the destination search index (#208): it is checked by size and MD5
+ * like the archives, its open handle is closed before the file is replaced,
+ * and an index problem never costs the map.
  */
 import { createHash } from "crypto";
 import { readFileSync } from "fs";
@@ -100,6 +104,29 @@ jest.mock("@/services/CrashReporting", () => ({
     mockCaptureError(error, context);
   },
 }));
+/**
+ * Each time a region's index was held closed: the region, and how many moves
+ * had been made when it closed and when it reopened.
+ */
+const mockClosedSpans: { regionId: string; from: number; to: number }[] = [];
+jest.mock("@/services/geocoding/OnDeviceSearch", () => ({
+  withGeocodeIndexClosed: async (
+    regionId: string,
+    change: () => Promise<unknown>,
+  ) => {
+    const from = mockMoveAsync.mock.calls.length;
+    try {
+      return await change();
+    } finally {
+      mockClosedSpans.push({
+        regionId,
+        from,
+        to: mockMoveAsync.mock.calls.length,
+      });
+    }
+  },
+  geocodeIndexFileName: (regionId: string) => `${regionId}.geocode.sqlite`,
+}));
 jest.mock("@/platform/analytics", () => ({
   track: jest.fn(),
   Events: { TILE_DOWNLOAD_COMPLETED: "tile_download_completed" },
@@ -129,6 +156,10 @@ function respondWith(status: number | Error): void {
         : Promise.resolve({ uri: PART_PATH, status }),
   });
 }
+
+/** Every URL the download requested, in order. */
+const requestedUrls = (): string[] =>
+  mockCreateDownloadResumable.mock.calls.map(([url]) => url as string);
 
 /** Every path the download deleted. */
 const deletedPaths = (): string[] =>
@@ -209,10 +240,6 @@ describe("downloadRegion", () => {
       fuelSha256: createHash("sha256").update(FUEL).digest("hex"),
     };
     const FUEL_PATH = "file:///docs/tiles/md/md.fuel.json";
-
-    /** Every URL the download requested. */
-    const requestedUrls = (): string[] =>
-      mockCreateDownloadResumable.mock.calls.map(([url]) => url as string);
 
     beforeEach(() => {
       mockReadAsStringAsync.mockResolvedValue(FUEL);
@@ -484,6 +511,74 @@ describe("downloadRegion", () => {
           version: "2026.09.28",
         }),
       );
+    });
+  });
+
+  describe("destination search index (#208)", () => {
+    const INDEX_PATH = "file:///docs/tiles/md/md.geocode.sqlite";
+    const INDEX_PART_PATH = `${INDEX_PATH}.part`;
+    const WITH_INDEX: Region = {
+      ...MARYLAND,
+      geocodeSize: 134_000_000,
+      geocodeSha256: "ab".repeat(32),
+      geocodeMd5: "0123456789abcdef0123456789abcdef",
+    };
+
+    beforeEach(() => {
+      mockClosedSpans.length = 0;
+      respondWith(200);
+      mockPartSizes.set(INDEX_PART_PATH, WITH_INDEX.geocodeSize ?? 0);
+      mockPartMd5s.set(INDEX_PART_PATH, WITH_INDEX.geocodeMd5 ?? "");
+    });
+
+    it("downloads it with the map, checked by size and MD5", async () => {
+      await downloadRegion(WITH_INDEX);
+
+      expect(requestedUrls()).toContainEqual(
+        expect.stringMatching(/\/v1\/tiles\/md\/geocode$/),
+      );
+      expect(mockGetInfoAsync).toHaveBeenCalledWith(INDEX_PART_PATH, {
+        md5: true,
+      });
+      expect(mockMoveAsync).toHaveBeenCalledWith({
+        from: INDEX_PART_PATH,
+        to: INDEX_PATH,
+      });
+    });
+
+    it("keeps the index closed until its file has been replaced", async () => {
+      await downloadRegion(WITH_INDEX);
+
+      const swap = mockMoveAsync.mock.calls.findIndex(
+        ([options]) => options.to === INDEX_PATH,
+      );
+      expect(swap).toBeGreaterThanOrEqual(0);
+      // The swap is the move made while the index was held closed.
+      expect(mockClosedSpans).toEqual([
+        { regionId: "md", from: swap, to: swap + 1 },
+      ]);
+    });
+
+    it("discards an index whose MD5 doesn't match, keeping the map", async () => {
+      mockPartMd5s.set(INDEX_PART_PATH, "f".repeat(32));
+
+      await downloadRegion(WITH_INDEX);
+
+      expect(deletedPaths()).toContain(INDEX_PART_PATH);
+      expect(mockMoveAsync).not.toHaveBeenCalledWith(
+        expect.objectContaining({ to: INDEX_PATH }),
+      );
+      expect(insertDownloadedRegion).toHaveBeenCalled();
+      expect(mockCaptureError).toHaveBeenCalledWith(expect.any(Error), {
+        regionId: "md",
+        stage: "search-index",
+      });
+    });
+
+    it("asks for none from a package built before the index was packaged", async () => {
+      await downloadRegion(MARYLAND);
+
+      expect(requestedUrls().some((u) => u.endsWith("/geocode"))).toBe(false);
     });
   });
 });

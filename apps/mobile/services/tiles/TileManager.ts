@@ -23,12 +23,21 @@ import { track, Events } from "@/platform/analytics";
 import { sha256Hex } from "@/platform/crypto";
 import * as FileSystem from "@/platform/fileSystem";
 import { captureError } from "@/services/CrashReporting";
+import {
+  geocodeIndexFileName,
+  withGeocodeIndexClosed,
+} from "@/services/geocoding/OnDeviceSearch";
 import { loadPackagedFuelStations } from "@/services/resources/FuelService";
 import { useMapStore } from "@/stores/useMapStore";
 import { timeoutSignal } from "@/utils/abort";
 import { fetchWithRetry } from "@/utils/retry";
 
-import { downloadSizeBytes, packagedFuelSize } from "./regionSize";
+import { downloadFileResumable } from "./fileDownload";
+import {
+  downloadSizeBytes,
+  packagedFuelSize,
+  packagedGeocodeSize,
+} from "./regionSize";
 import {
   INCOMPLETE_VERSION,
   isRegionStale,
@@ -210,6 +219,16 @@ export async function downloadRegion(
     }
   }
 
+  // The destination search index (#208), so search works offline and stays
+  // on the device. Without it search goes online, as for an older package.
+  if (packagedGeocodeSize(region) > 0) {
+    const before = region.pmtilesSize + region.valhallaSize + fuelSize;
+    await downloadSearchIndex(region, regionDir, (bytes) => {
+      downloaded = before + bytes;
+      reportProgress("downloading");
+    });
+  }
+
   downloaded = totalSize;
   reportProgress("complete");
 
@@ -293,106 +312,33 @@ async function downloadPackagedFuel(
 }
 
 /**
- * Download a file and swap it in only once it is complete.
+ * Download a region's destination search index (#208), checked against the
+ * manifest's size and MD5 before it replaces the copy on the device.
  *
- * The body is written to `<destPath>.part`; `destPath` — the copy the map may
- * be reading — is replaced only after a 2xx response, so a failed or cancelled
- * update leaves the previous file intact (#179). The swap is a rename: atomic
- * on Android, and on iOS a remove-then-move with nothing in between.
- *
- * There is no resume. An earlier "resume" sent a `Range` header, but
- * `downloadAsync` overwrites rather than appends, which kept only the tail of
- * the file; a restart is the only correct option until real resume data is used.
- *
- * When the manifest gives the file's size and MD5, the downloaded file must
- * match both before it replaces anything, so a truncated, corrupted or
- * substituted file never becomes the live copy (#292).
- *
- * @throws When the download fails, the server answers with anything but a
- *   2xx, or the file does not match `expected` (or its size or MD5 can't be
- *   read); the `.part` file is removed and `destPath` is untouched.
+ * A failure is reported and otherwise ignored: the map is usable without the
+ * index, and search then goes online, as for a package built before it.
  */
-async function downloadFileResumable(
-  url: string,
-  destPath: string,
-  onProgress?: (bytesWritten: number) => void,
-  expected: ExpectedFile = {},
+async function downloadSearchIndex(
+  region: Region,
+  regionDir: string,
+  onProgress: (bytesWritten: number) => void,
 ): Promise<void> {
-  const partPath = `${destPath}.part`;
-  await FileSystem.deleteAsync(partPath, { idempotent: true });
-
-  const downloadResumable = FileSystem.createDownloadResumable(
-    url,
-    partPath,
-    {},
-    (progress) => {
-      onProgress?.(progress.totalBytesWritten);
-    },
-  );
-
-  let result: Awaited<ReturnType<typeof downloadResumable.downloadAsync>>;
   try {
-    result = await downloadResumable.downloadAsync();
-  } catch (error) {
-    await FileSystem.deleteAsync(partPath, { idempotent: true });
-    throw error;
-  }
-  if (!result || result.status < 200 || result.status >= 300) {
-    await FileSystem.deleteAsync(partPath, { idempotent: true });
-    throw new Error(
-      `Download failed for ${url}${result ? `: HTTP ${result.status}` : ""}`,
+    // Closed for the whole download, so no search caches the old file (#208).
+    await withGeocodeIndexClosed(region.id, () =>
+      downloadFileResumable(
+        `${TILE_SERVER_BASE}/v1/tiles/${region.id}/geocode`,
+        `${regionDir}${geocodeIndexFileName(region.id)}`,
+        onProgress,
+        { bytes: region.geocodeSize, md5: region.geocodeMd5 },
+      ),
     );
+  } catch (error) {
+    captureError(error instanceof Error ? error : new Error(String(error)), {
+      regionId: region.id,
+      stage: "search-index",
+    });
   }
-
-  const mismatch = await checkDownloadedFile(partPath, expected);
-  if (mismatch) {
-    await FileSystem.deleteAsync(partPath, { idempotent: true });
-    throw new Error(`Download for ${url} ${mismatch}`);
-  }
-
-  await FileSystem.moveAsync({ from: partPath, to: destPath });
-}
-
-/** What the manifest says a downloaded file must be; unset parts go unchecked. */
-interface ExpectedFile {
-  /** Exact size in bytes; checked when above zero. */
-  bytes?: number | undefined;
-  /** MD5 as hex; checked when present. */
-  md5?: string | undefined;
-}
-
-/**
- * Compare a downloaded file with what the manifest says it must be (#292).
- * The MD5 is computed natively, so the file is never read into JS.
- *
- * @returns `null` when it matches, otherwise how it differs. A size or MD5
- *   that can't be read counts as a mismatch: the check fails closed.
- */
-async function checkDownloadedFile(
-  path: string,
-  expected: ExpectedFile,
-): Promise<string | null> {
-  const bytes = expected.bytes ?? 0;
-  const md5 = expected.md5 ?? "";
-  if (bytes <= 0 && md5 === "") return null;
-
-  const info = await FileSystem.getInfoAsync(
-    path,
-    md5 === "" ? undefined : { md5: true },
-  );
-  return sizeMismatch(info.size, bytes) ?? md5Mismatch(info.md5, md5);
-}
-
-/** How a file's size differs from `bytes`, or `null`; `bytes` 0 skips it. */
-function sizeMismatch(size: number | undefined, bytes: number): string | null {
-  if (bytes <= 0 || size === bytes) return null;
-  return `is ${String(size ?? "of unknown size")} bytes, expected ${String(bytes)}`;
-}
-
-/** How a file's MD5 differs from `md5` (any hex case), or `null`; "" skips it. */
-function md5Mismatch(actual: string | undefined, md5: string): string | null {
-  if (md5 === "" || actual?.toLowerCase() === md5.toLowerCase()) return null;
-  return `has MD5 ${actual ?? "unknown"}, expected ${md5}`;
 }
 
 /**
@@ -400,10 +346,12 @@ function md5Mismatch(actual: string | undefined, md5: string): string | null {
  */
 export async function deleteRegion(regionId: string): Promise<void> {
   const regionDir = `${TILES_DIR}${regionId}/`;
-  const dirInfo = await FileSystem.getInfoAsync(regionDir);
-  if (dirInfo.exists) {
-    await FileSystem.deleteAsync(regionDir, { idempotent: true });
-  }
+  await withGeocodeIndexClosed(regionId, async () => {
+    const dirInfo = await FileSystem.getInfoAsync(regionDir);
+    if (dirInfo.exists) {
+      await FileSystem.deleteAsync(regionDir, { idempotent: true });
+    }
+  });
 
   await dbDeleteDownloadedRegion(regionId);
   await deleteResourcesByRegion(regionId);

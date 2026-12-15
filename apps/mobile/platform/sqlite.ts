@@ -29,7 +29,11 @@ export interface SQLiteDatabase {
 
 /** The subset of expo-sqlite this wrapper uses. */
 interface ExpoSQLite {
-  openDatabaseAsync(name: string): Promise<SQLiteDatabase>;
+  openDatabaseAsync(
+    name: string,
+    options?: Record<string, unknown>,
+    directory?: string,
+  ): Promise<SQLiteDatabase>;
 }
 
 /**
@@ -85,6 +89,25 @@ export async function openDatabaseAsync(name: string): Promise<SQLiteDatabase> {
     return createMockDatabase();
   }
   return nativeSQLite.openDatabaseAsync(name);
+}
+
+/**
+ * Opens an existing database file outside the app's default database
+ * directory, such as a region's downloaded search index (#208).
+ *
+ * Unlike {@link openDatabaseAsync} there is no mock: a file that only exists
+ * on a native build has nothing to stand in for it.
+ *
+ * @param name - The file name, e.g. `md.geocode.sqlite`.
+ * @param directory - The directory holding it, as a path or `file://` URI.
+ * @returns The open database, or `null` where expo-sqlite is unavailable.
+ */
+export async function openDatabaseInDirectoryAsync(
+  name: string,
+  directory: string,
+): Promise<SQLiteDatabase | null> {
+  if (!nativeSQLite) return null;
+  return nativeSQLite.openDatabaseAsync(name, {}, directory);
 }
 
 /**

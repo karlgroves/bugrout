@@ -21,6 +21,7 @@
  */
 
 import { render, waitFor, fireEvent, act } from "@testing-library/react-native";
+import { AccessibilityInfo } from "react-native";
 
 import DestinationScreen from "@/app/destination/index";
 
@@ -66,12 +67,14 @@ jest.mock("@/stores/useScenarioStore", () => ({
 }));
 
 const mockSearchDestinations = jest.fn();
+const mockSearchOnline = jest.fn();
 
 jest.mock("@/services/geocoding/Geocoder", () => {
   class SearchSupersededError extends Error {}
   return {
     SearchSupersededError,
     searchDestinations: (q: string) => mockSearchDestinations(q) as unknown,
+    searchOnline: (q: string) => mockSearchOnline(q) as unknown,
     reverseGeocode: () => Promise.resolve(null),
   };
 });
@@ -86,6 +89,7 @@ const MATCH = {
 beforeEach(() => {
   mockSearchDestinations.mockReset();
   mockSearchDestinations.mockResolvedValue([MATCH]);
+  mockSearchOnline.mockReset();
 });
 
 /**
@@ -245,5 +249,139 @@ describe("OpenStreetMap attribution", () => {
     const { queryByTestId } = await render(<DestinationScreen />);
 
     expect(queryByTestId("search-attribution")).toBeNull();
+  });
+});
+
+describe("on-device results offer an online search (#208)", () => {
+  // What the real Maryland index returns for "washington" (measured in the
+  // round-1 review): Maryland namesakes, never the city.
+  const WASHINGTON_BLVD = {
+    source: "device",
+    displayName: "Washington Boulevard, Baltimore, Maryland",
+    shortName: "Washington Boulevard, Baltimore",
+    lat: 39.2701,
+    lng: -76.6512,
+  };
+  const MOUNT_WASHINGTON = {
+    source: "device",
+    displayName: "Mount Washington, Maryland",
+    shortName: "Mount Washington",
+    lat: 39.3651,
+    lng: -76.6627,
+  };
+  const WASHINGTON_DC = {
+    source: "online",
+    displayName: "Washington, District of Columbia, United States",
+    shortName: "Washington, District of Columbia",
+    lat: 38.895,
+    lng: -77.0365,
+  };
+
+  let announce: jest.SpyInstance;
+
+  beforeEach(() => {
+    mockSearchDestinations.mockResolvedValue([
+      WASHINGTON_BLVD,
+      MOUNT_WASHINGTON,
+    ]);
+    announce = jest.spyOn(
+      AccessibilityInfo,
+      "announceForAccessibilityWithOptions",
+    );
+    // The preset's mock is shared, so its calls carry over between tests.
+    announce.mockClear();
+  });
+
+  /** Search for "washington" with Maryland downloaded. */
+  async function searchWashington(): Promise<RenderResult> {
+    const screen = await render(<DestinationScreen />);
+    const input = screen.getByTestId("destination-search-input");
+    await type(input, "washington");
+    await submit(input, "washington");
+    await screen.findByTestId("search-result-39.2701");
+    return screen;
+  }
+
+  it("reaches Washington DC when Maryland's namesakes shadow it", async () => {
+    const { getByRole, findByTestId, queryByTestId } = await searchWashington();
+
+    // Nothing was sent: the on-device matches answered.
+    expect(mockSearchOnline).not.toHaveBeenCalled();
+
+    mockSearchOnline.mockResolvedValue([WASHINGTON_DC]);
+    await press(getByRole("button", { name: "Search online" }));
+
+    expect(mockSearchOnline).toHaveBeenCalledTimes(1);
+    expect(mockSearchOnline).toHaveBeenCalledWith("washington");
+    expect(await findByTestId("search-result-38.895")).toBeTruthy();
+    expect(queryByTestId("search-result-39.2701")).toBeNull();
+    expect(queryByTestId("on-device-results-notice")).toBeNull();
+  });
+
+  it("announces where the results came from, and the online results", async () => {
+    const { getByRole } = await searchWashington();
+
+    expect(announce).toHaveBeenLastCalledWith(
+      "2 results from your downloaded maps. Search online is available.",
+      { queue: true },
+    );
+
+    mockSearchOnline.mockResolvedValue([WASHINGTON_DC]);
+    await press(getByRole("button", { name: "Search online" }));
+
+    expect(announce).toHaveBeenLastCalledWith("1 result found", {
+      queue: true,
+    });
+  });
+
+  it("gives the action an accessible name that matches its text", async () => {
+    const { getByTestId } = await searchWashington();
+
+    const action = getByTestId("destination-search-online");
+    expect(action.props.accessibilityRole).toBe("button");
+    expect(action.props.accessibilityLabel).toBe("Search online");
+    expect(action.props.accessibilityHint).toContain("Nominatim");
+  });
+
+  it("does not offer it for results that already came from online", async () => {
+    mockSearchDestinations.mockResolvedValue([WASHINGTON_DC]);
+    const { getByTestId, findByTestId, queryByTestId } = await render(
+      <DestinationScreen />,
+    );
+    const input = getByTestId("destination-search-input");
+    await type(input, "washington");
+    await submit(input, "washington");
+
+    await findByTestId("search-result-38.895");
+    expect(queryByTestId("destination-search-online")).toBeNull();
+  });
+
+  it("keeps the on-device results when nothing more is found online", async () => {
+    const { getByRole, findByTestId, getByTestId, queryByTestId } =
+      await searchWashington();
+
+    mockSearchOnline.mockResolvedValue([]);
+    await press(getByRole("button", { name: "Search online" }));
+
+    expect(await findByTestId("online-search-miss")).toBeTruthy();
+    expect(getByTestId("search-result-39.2701")).toBeTruthy();
+    expect(queryByTestId("destination-search-online")).toBeNull();
+    expect(announce).toHaveBeenLastCalledWith("Nothing more found online", {
+      queue: true,
+    });
+  });
+
+  it("says so, and lets the user retry, when it cannot search online", async () => {
+    const { getByRole, findByTestId, getByTestId } = await searchWashington();
+
+    mockSearchOnline.mockRejectedValue(new TypeError("Network request failed"));
+    await press(getByRole("button", { name: "Search online" }));
+
+    expect(await findByTestId("online-search-miss")).toBeTruthy();
+    expect(getByTestId("search-result-39.2701")).toBeTruthy();
+    expect(getByTestId("destination-search-online")).toBeTruthy();
+    expect(announce).toHaveBeenLastCalledWith("Couldn't search online", {
+      queue: true,
+    });
   });
 });

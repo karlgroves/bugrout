@@ -25,6 +25,10 @@ jest.mock("@/db/queries/preferences", () => ({
   getPreference: () => Promise.resolve("true"),
 }));
 jest.mock("expo-constants", () => ({ expoConfig: { version: "1.2.3" } }));
+// No downloaded region matches, so every search here goes online (#208).
+jest.mock("@/services/geocoding/OnDeviceSearch", () => ({
+  searchOnDevice: () => Promise.resolve([]),
+}));
 
 let fetchSpy: jest.Mock<Promise<Response>, [string, RequestInit]>;
 

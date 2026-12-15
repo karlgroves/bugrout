@@ -34,7 +34,13 @@ jest.mock("@/services/geocoding/Geocoder", () => {
  * Build a geocoder result.
  */
 function result(displayName: string, lat: number, lng: number): GeocodeResult {
-  return { displayName, shortName: displayName.split(",")[0] ?? "", lat, lng };
+  return {
+    source: "online",
+    displayName,
+    shortName: displayName.split(",")[0] ?? "",
+    lat,
+    lng,
+  };
 }
 
 const TOWSON = result("120 Main St, Towson, MD, USA", 39.4, -76.6);
