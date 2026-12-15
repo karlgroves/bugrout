@@ -92,6 +92,8 @@ describe("computeELF", () => {
       isBridgeOrTunnel: false,
       historicalADT: 100,
     });
+    // Every factor is at least 1.0, so the lower clamp cannot act: this pins
+    // the all-neutral product (residential, far, quiet), not the floor itself.
     expect(minELF).toBe(1.0);
   });
 
@@ -111,6 +113,25 @@ describe("computeELF", () => {
     const busiest = computeELF({ ...baseFeatures, historicalADT: 80000 });
     expect(busy).toBeCloseTo(quiet * 1.2, 10);
     expect(busiest).toBeCloseTo(quiet * 1.4, 10);
+  });
+
+  it("scores roads nearer people and evacuation origins as more congested", () => {
+    const far = computeELF(baseFeatures);
+    expect(computeELF({ ...baseFeatures, popProximity: 10 })).toBeCloseTo(
+      far * 1.2,
+      10,
+    );
+    expect(computeELF({ ...baseFeatures, popProximity: 2 })).toBeCloseTo(
+      far * 1.5,
+      10,
+    );
+    expect(
+      computeELF({ ...baseFeatures, evacOriginProximity: 20 }),
+    ).toBeCloseTo(far * 1.2, 10);
+    expect(computeELF({ ...baseFeatures, evacOriginProximity: 5 })).toBeCloseTo(
+      far * 1.4,
+      10,
+    );
   });
 
   it("applies the documented tertiary-road multiplier", () => {
