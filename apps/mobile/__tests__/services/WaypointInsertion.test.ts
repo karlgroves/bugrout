@@ -1,31 +1,12 @@
 /**
- * Tests for the waypoint insertion route sampling logic.
- * We test the internal sampling algorithm without SQLite.
+ * Tests for the waypoint insertion route sampling logic, run against the
+ * module's own sampleRoute rather than a copy of it (#308).
+ * They do not touch SQLite.
  */
 
-import { haversineDistance } from "@/utils/geo";
+import { sampleRoute } from "@/services/routing/WaypointInsertion";
 
 import type { LatLng } from "@bugrout/shared";
-
-// Re-implement sampleRoute for testing (it's a private function)
-function sampleRoute(coordinates: LatLng[], intervalMeters: number): LatLng[] {
-  if (coordinates.length === 0) return [];
-  const samples: LatLng[] = [coordinates[0]!];
-  let accumulated = 0;
-  for (let i = 1; i < coordinates.length; i++) {
-    const dist = haversineDistance(coordinates[i - 1]!, coordinates[i]!);
-    accumulated += dist;
-    if (accumulated >= intervalMeters) {
-      samples.push(coordinates[i]!);
-      accumulated = 0;
-    }
-  }
-  const last = coordinates[coordinates.length - 1]!;
-  if (samples[samples.length - 1] !== last) {
-    samples.push(last);
-  }
-  return samples;
-}
 
 describe("sampleRoute", () => {
   it("returns empty array for empty route", () => {
@@ -56,8 +37,13 @@ describe("sampleRoute", () => {
     for (let i = 0; i <= 10; i++) {
       route.push({ lat: 37.0 + i * 0.1, lng: -122.0 });
     }
+    // Neighbouring points are ~11.1 km apart. A 5 km interval keeps every
+    // point; a 50 km one keeps the start, the point where the accumulated
+    // distance first passes 50 km (index 5, ~55.6 km), and index 10, where it
+    // passes 50 km again after resetting.
     const denseSamples = sampleRoute(route, 5000);
     const sparseSamples = sampleRoute(route, 50000);
-    expect(denseSamples.length).toBeGreaterThanOrEqual(sparseSamples.length);
+    expect(denseSamples).toEqual(route);
+    expect(sparseSamples).toEqual([route[0], route[5], route[10]]);
   });
 });

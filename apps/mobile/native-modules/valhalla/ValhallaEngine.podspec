@@ -25,9 +25,10 @@ Pod::Spec.new do |s|
   # Objective-C++ binding + shared C++ core, both inside the pod root.
   s.source_files = 'ios/ValhallaEngine.mm', 'cpp/*.{h,cpp}'
 
-  # Prebuilt Valhalla static lib produced by build-scripts/build-ios.sh (iOS
-  # Simulator, arm64, only). The archive already has protobuf, abseil and LZ4
-  # merged in, so there is nothing else to link.
+  # Prebuilt Valhalla static lib produced by build-scripts/build-ios.sh: an
+  # arm64 device slice and an arm64 Simulator slice. Each slice's archive
+  # already has protobuf, abseil and LZ4 merged in, so there is nothing else to
+  # link.
   s.vendored_frameworks = 'bin/ios/valhalla.xcframework'
 
   s.pod_target_xcconfig = {

@@ -340,7 +340,7 @@ function buildSummary(legs: RouteLeg[]): string {
  * Decode a Valhalla encoded polyline (precision 6).
  * Valhalla uses Google's polyline encoding with 1e6 precision.
  */
-function decodePolyline(encoded: string): LatLng[] {
+export function decodePolyline(encoded: string): LatLng[] {
   const coordinates: LatLng[] = [];
   let index = 0;
   let lat = 0;
