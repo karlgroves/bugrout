@@ -41,6 +41,7 @@ import { haversineDistance } from "@/utils/geo";
 import { MANEUVER_PASSED_THRESHOLD, maneuverIndexAhead } from "./ManeuverAhead";
 import { createTripFollowers } from "./TripFollowers";
 
+import type { NavigationState } from "./NavigationState";
 import type { LatLng, Route, RouteManeuver } from "@bugrout/shared";
 
 /** Distance thresholds for voice announcements */
@@ -69,33 +70,6 @@ export type NavigationEvent =
  */
 export type NavigationEventHandler = (event: NavigationEvent) => void;
 
-/**
- *
- */
-interface NavigationState {
-  route: Route;
-  currentManeuverIndex: number;
-  lastSpokenManeuverIndex: number;
-  lastAnnouncedDistance: number;
-  isHighFreqGps: boolean;
-  running: boolean;
-  /**
-   * The maneuver index has not yet been checked against where the driver
-   * actually is. True after {@link start} and {@link updateRoute}; cleared by
-   * the first on-route GPS fix, which moves the index to the next maneuver
-   * ahead of the driver (#294).
-   */
-  needsResync: boolean;
-  /**
-   * The maneuver guidance had reached when this trip was last driven: the
-   * route store's index when navigation resumes on the same route, 0
-   * otherwise. The resync uses it to pick the pass the driver is on where the
-   * route covers a road twice, and then never moves guidance behind it (#346).
-   * A driver who went back along the route is still placed where they are.
-   */
-  resumeFromIndex: number;
-}
-
 let state: NavigationState | null = null;
 /** Every caller following the running trip; the newest receives its events. */
 const followers = createTripFollowers<NavigationEvent>();
@@ -117,6 +91,7 @@ export async function start(
     // maneuver mid-drive (#294).
     followers.follow(onEvent);
     if (state.currentManeuverIndex > 0) emitCurrentManeuver();
+    await state.started;
     return;
   }
   if (state?.running) {
@@ -142,30 +117,38 @@ export async function start(
   };
   state = nav;
   followers.follow(onEvent);
+  nav.started = beginTrip(nav);
+  await nav.started;
+}
 
+/**
+ * Hold the screen awake, start GPS and announce departure for a trip that
+ * {@link start} has just made current.
+ *
+ * A stop() or a newer start() during any await here replaces `state`; this
+ * trip must then not start GPS, end the newer trip, or announce a departure
+ * (#347).
+ */
+async function beginTrip(nav: NavigationState): Promise<void> {
   // Directions must stay on screen for the whole trip.
   await KeepAwake.activate(KEEP_AWAKE_TAG);
+  if (state !== nav) return releaseIfStopped();
 
   // Start GPS tracking. Without it there is nothing to navigate with, so do
   // not leave the screen held awake or the trip marked running (#300).
-  // A stop() or a newer start() while GPS starts replaces `state`; this call
-  // must then not end the newer trip or announce a departure for this one.
   try {
     await startTracking(onLocationUpdate);
   } catch (err) {
     if (state === nav) await teardown(false);
     throw err;
   }
-  if (state !== nav) {
-    await releaseIfStopped();
-    return;
-  }
+  if (state !== nav) return releaseIfStopped();
 
   // Announce departure
-  announceVoice(getManeuverInstruction(route, 0) ?? "Starting navigation");
+  announceVoice(getManeuverInstruction(nav.route, 0) ?? "Starting navigation");
   track(Events.ROUTE_STARTED, {
-    distance_km: Math.round(route.distance / 1000),
-    legs: route.legs.length,
+    distance_km: Math.round(nav.route.distance / 1000),
+    legs: nav.route.legs.length,
   });
 }
 
@@ -220,7 +203,7 @@ async function teardown(silence: boolean): Promise<void> {
 
   const steps: [string, () => Promise<void> | void][] = [
     ["keep-awake", () => KeepAwake.deactivate(KEEP_AWAKE_TAG)],
-    ["gps", () => stopTracking()],
+    ["gps", () => stopTracking(onLocationUpdate)],
   ];
   if (silence) {
     steps.push([
@@ -458,7 +441,8 @@ async function handleGpsFrequency(
   const previous = nav.isHighFreqGps;
   nav.isHighFreqGps = shouldBeHighFreq;
   try {
-    await stopTracking();
+    await stopTracking(onLocationUpdate);
+    if (state !== nav) return;
     await startGps(shouldBeHighFreq);
     // Stopped while switching: do not leave the new subscription running.
     if (state !== nav) await releaseIfStopped();
@@ -483,13 +467,16 @@ async function handleGpsFrequency(
 }
 
 /**
- * GPS finished starting for a trip that has since ended. With no trip left,
- * stop the subscription it opened. If a newer trip is running, leave it:
- * `onLocationUpdate` feeds whichever trip is current, and stopping would cut
+ * Keep-awake or GPS finished starting for a trip that has since ended. With no
+ * trip left, release the keep-awake and stop the subscription it opened. If a
+ * newer trip is running, leave both: it holds the same keep-awake tag, and
+ * `onLocationUpdate` feeds whichever trip is current, so stopping would cut
  * off that trip's GPS.
  */
 async function releaseIfStopped(): Promise<void> {
-  if (!state) await stopTracking();
+  if (state) return;
+  await KeepAwake.deactivate(KEEP_AWAKE_TAG);
+  await stopTracking(onLocationUpdate);
 }
 
 /** Start GPS in high-frequency or battery-saving mode. */

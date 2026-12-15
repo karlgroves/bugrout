@@ -70,7 +70,7 @@ export function useLocation(active = false): UseLocationResult {
     });
 
     return () => {
-      void stopTracking();
+      void stopTracking(handleUpdate);
     };
   }, [active, demoLocation]);
 
