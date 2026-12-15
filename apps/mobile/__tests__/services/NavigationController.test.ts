@@ -1,14 +1,12 @@
 /**
- * Tests for NavigationController lifecycle and event handling.
- * These test the internal logic without actually starting GPS.
+ * Tests for NavigationController's maneuver flattening, run against the
+ * controller's own function rather than a copy of it (#308).
+ * These do not start GPS.
  */
 
-import type { Route, RouteManeuver } from "@bugrout/shared";
+import { getAllManeuvers } from "@/services/navigation/NavigationController";
 
-// Test the maneuver flattening logic (re-implemented from controller)
-function getAllManeuvers(route: Route): RouteManeuver[] {
-  return route.legs.flatMap((leg) => leg.maneuvers);
-}
+import type { Route } from "@bugrout/shared";
 
 const testRoute: Route = {
   id: "nav-test",
