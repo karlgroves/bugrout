@@ -252,11 +252,71 @@ describe("navigation screen unavoided threat areas (#380)", () => {
       /^2 threat areas on this trip could not be avoided/,
     );
     expect(notice.props.accessibilityLiveRegion).toBe("polite");
-    // The notice itself does not announce over the voice guidance.
+    // With voice guidance on, the notice does not announce over it.
     expect(announce).not.toHaveBeenCalledWith(
       expect.stringContaining("could not be avoided"),
       expect.anything(),
     );
+    announce.mockRestore();
+    await view.unmount();
+  });
+
+  it("announces the notice to the screen reader when voice guidance is off", async () => {
+    // Nothing is spoken with voice guidance off, and iOS VoiceOver does not
+    // read a live region, so the notice announces itself, queued (#380).
+    useSettingsStore.setState({ voiceEnabled: false });
+    const announce = jest
+      .spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions")
+      .mockImplementation(jest.fn());
+    announce.mockClear();
+    mockCalculate.mockResolvedValue(routeLeaving("via-fuel", 2));
+    const view = await render(<NavigationScreen />);
+    await fix();
+
+    await addFuelStop();
+
+    expect(mockSpeak).not.toHaveBeenCalled();
+    const notice = screen.getByTestId("unavoided-threats");
+    expect(notice.props.accessibilityLiveRegion).toBe("polite");
+    const threatAnnouncements = announce.mock.calls.filter(([message]) =>
+      message.includes("could not be avoided"),
+    );
+    expect(threatAnnouncements).toEqual([
+      [
+        expect.stringMatching(
+          /^2 threat areas on this trip could not be avoided.*Watch for threat areas ahead/,
+        ),
+        { queue: true },
+      ],
+    ]);
+    announce.mockRestore();
+    await view.unmount();
+  });
+
+  it("announces it again, with voice guidance off, when a reroute is no better", async () => {
+    // The voice guidance warns on every reroute that is no better; the
+    // announcement keeps the same pace when it stands in for it, even though
+    // the notice's words do not change.
+    useSettingsStore.setState({ voiceEnabled: false });
+    useRouteStore.getState().setRoute(routeLeaving(ROUTE_ID, 1));
+    useRouteStore.getState().startNavigation();
+    const announce = jest
+      .spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions")
+      .mockImplementation(jest.fn());
+    announce.mockClear();
+    mockCalculate.mockResolvedValue(routeLeaving("via-fuel", 1));
+    const view = await render(<NavigationScreen />);
+    await fix();
+    const threatAnnouncements = (): number =>
+      announce.mock.calls.filter(([message]) =>
+        message.startsWith("1 threat area on this trip could not be avoided"),
+      ).length;
+    expect(threatAnnouncements()).toBe(1);
+
+    await addFuelStop();
+
+    expect(useRouteStore.getState().activeRoute?.id).toBe("via-fuel");
+    expect(threatAnnouncements()).toBe(2);
     announce.mockRestore();
     await view.unmount();
   });

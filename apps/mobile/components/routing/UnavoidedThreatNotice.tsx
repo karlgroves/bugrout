@@ -18,17 +18,21 @@
  * accessibilityLiveRegion is Android-only and iOS VoiceOver does not announce
  * a view just because it appeared.
  *
- * The navigation screen shows it too, for the route being driven (#380). There
- * it is not announced: the controller says "Route updated. It may pass through
- * a threat area." in the voice guidance, held so that it neither cuts off a
- * spoken turn nor is cut off by the next one (voiceGuidance), and the live
- * region carries the notice on Android.
+ * The navigation screen shows it too, for the route being driven (#380). With
+ * voice guidance on it is not announced there: the controller says "Route
+ * updated. It may pass through a threat area." in the voice guidance, held so
+ * that it neither cuts off a spoken turn nor is cut off by the next one
+ * (voiceGuidance), and an announcement would talk over that prompt. With voice
+ * guidance off nothing is spoken, so it is announced as on the preview, or an
+ * iOS VoiceOver user would not hear it at all. The live region carries it on
+ * Android either way.
  */
 
 import { useEffect, useRef } from "react";
 import { StyleSheet, Text } from "react-native";
 
 import { colors, spacing, typography } from "@/constants/theme";
+import { useSettingsStore } from "@/stores/useSettingsStore";
 import { announcePolitely } from "@/utils/announce";
 
 import type { UnavoidedThreats } from "@bugrout/shared";
@@ -75,7 +79,8 @@ interface UnavoidedThreatNoticeProps {
   unavoided: UnavoidedThreats | undefined;
   /**
    * Where it is shown. Defaults to the route preview. On the navigation
-   * screen the advice is for the trip in progress, and it is not announced.
+   * screen the advice is for the trip in progress, and it is announced only
+   * when voice guidance is off.
    */
   context?: UnavoidedThreatContext;
 }
@@ -86,7 +91,8 @@ export function UnavoidedThreatNotice({
   context = "preview",
 }: UnavoidedThreatNoticeProps): React.JSX.Element | null {
   const message = unavoidedThreatMessage(unavoided, context);
-  const announce = context === "preview";
+  const voiceEnabled = useSettingsStore((s) => s.voiceEnabled);
+  const announce = context === "preview" || !voiceEnabled;
   const announced = useRef<string | null>(null);
 
   // Announced once per message, not on every render: an announcement speaks

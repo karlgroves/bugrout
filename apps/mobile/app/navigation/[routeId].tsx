@@ -354,8 +354,10 @@ function NavigationScreen(): React.JSX.Element {
 
       {/* Threat areas the route being driven was not planned around. Stays
           up for the whole trip; a reroute says it once in the voice guidance
-          (#380). */}
+          or, with that off, the notice announces it again: keyed by route so
+          an unchanged message still counts as new (#380). */}
       <UnavoidedThreatNotice
+        key={activeRoute?.id}
         unavoided={activeRoute?.unavoidedThreats}
         context="navigation"
       />
