@@ -30,14 +30,32 @@ export function packagedFuelSize(region: Region): number {
 }
 
 /**
+ * The packaged destination search index's size, or 0 when the package has
+ * none (#208). Keyed off the SHA-256, as {@link packagedFuelSize} is: a
+ * package built before the index was packaged carries neither.
+ *
+ * @param region - The manifest's entry for the region.
+ * @returns Size in bytes, or 0.
+ */
+export function packagedGeocodeSize(region: Region): number {
+  return region.geocodeSha256 === undefined ? 0 : (region.geocodeSize ?? 0);
+}
+
+/**
  * How many bytes downloading this region will actually write.
  *
  * `downloadRegion` divides its progress by this, and the downloads screen
  * quotes it before anything is downloaded.
  *
  * @param region - The manifest's entry for the region.
- * @returns The total size in bytes: map tiles, routing graph and packaged fuel.
+ * @returns The total size in bytes: map tiles, routing graph, packaged fuel
+ *   and the search index.
  */
 export function downloadSizeBytes(region: Region): number {
-  return region.pmtilesSize + region.valhallaSize + packagedFuelSize(region);
+  return (
+    region.pmtilesSize +
+    region.valhallaSize +
+    packagedFuelSize(region) +
+    packagedGeocodeSize(region)
+  );
 }

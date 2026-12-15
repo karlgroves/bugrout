@@ -13,10 +13,18 @@ import {
   buildShortName,
   searchDestinations,
 } from "@/services/geocoding/Geocoder";
+import { searchOnDevice } from "@/services/geocoding/OnDeviceSearch";
 
 jest.mock("@/db/queries/preferences", () => ({
   getPreference: jest.fn(),
 }));
+jest.mock("@/services/geocoding/OnDeviceSearch", () => ({
+  searchOnDevice: jest.fn(() => Promise.resolve([])),
+}));
+
+const mockSearchOnDevice = searchOnDevice as jest.MockedFunction<
+  typeof searchOnDevice
+>;
 
 const mockGetPreference = getPreference as jest.MockedFunction<
   typeof getPreference
@@ -118,6 +126,57 @@ describe("searchDestinations — disclaimer gate", () => {
     (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 503 });
 
     await expect(searchDestinations("x")).resolves.toEqual([]);
+  });
+});
+
+describe("searchDestinations — on-device index first (#208)", () => {
+  const ON_DEVICE = {
+    displayName: "120 Main Street, Annapolis, Maryland, 21401",
+    shortName: "120 Main Street, Annapolis",
+    lat: 38.97,
+    lng: -76.49,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetPreference.mockResolvedValue("true");
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) }),
+    ) as unknown as typeof fetch;
+  });
+
+  it("answers from a downloaded region and sends nothing", async () => {
+    mockSearchOnDevice.mockResolvedValueOnce([ON_DEVICE]);
+
+    await expect(searchDestinations("120 main st")).resolves.toEqual([
+      ON_DEVICE,
+    ]);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("goes online only when no downloaded region matches", async () => {
+    mockSearchOnDevice.mockResolvedValueOnce([]);
+
+    await searchDestinations("somewhere far");
+
+    expect(mockSearchOnDevice).toHaveBeenCalledWith("somewhere far");
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("still searches online when the on-device search fails", async () => {
+    mockSearchOnDevice.mockRejectedValueOnce(new Error("no regions table"));
+
+    await expect(searchDestinations("x")).resolves.toEqual([]);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not search the index before the disclaimer is accepted", async () => {
+    mockGetPreference.mockResolvedValue(null);
+
+    await expect(searchDestinations("x")).rejects.toBeInstanceOf(
+      DisclaimerNotAcceptedError,
+    );
+    expect(mockSearchOnDevice).not.toHaveBeenCalled();
   });
 });
 

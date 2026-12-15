@@ -33,9 +33,13 @@ export interface Region {
    * (#208): a SQLite FTS5 database of the region's addresses and places,
    * built by `data-pipeline/osm/extract-geocode.sh`. Absent for a package
    * built before the index was packaged; search then goes online only.
+   * The app checks the download by size and MD5 (`geocodeMd5`): the index is
+   * too large to hash with SHA-256 in JS, and MD5 is what expo-file-system
+   * computes natively (as for the archives above, #292).
    */
   geocodeSize?: number;
   geocodeSha256?: string;
+  geocodeMd5?: string;
   /**
    * Region ids sharing a land border with this one, offered after it is
    * downloaded (#268). Absent on a manifest published before the field

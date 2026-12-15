@@ -1,8 +1,9 @@
 /**
- * Destination geocoding via Nominatim.
+ * Destination geocoding: the downloaded regions' own search indexes first
+ * (`OnDeviceSearch.ts`, #208), then Nominatim.
  *
  * This is the only place in BugRout where a user-typed string leaves the
- * device. Nominatim (operated by the OpenStreetMap Foundation) receives the
+ * device, and since #208 it leaves only when no downloaded region has a match. Nominatim (operated by the OpenStreetMap Foundation) receives the
  * search query and, unavoidably, the requesting IP address. In an evacuation
  * app, where a person is trying to go is plausibly the most sensitive thing the
  * app handles, so the call is centralized here rather than inlined in a screen
@@ -15,6 +16,8 @@
 import { getPreference } from "@/db/queries/preferences";
 import { timeoutSignal } from "@/utils/abort";
 import { appUserAgent } from "@/utils/userAgent";
+
+import { searchOnDevice } from "./OnDeviceSearch";
 
 import type { LatLng } from "@bugrout/shared";
 
@@ -181,7 +184,13 @@ function streetOf(address: NominatimAddress): string | undefined {
 }
 
 /**
- * Search Nominatim for destinations matching a typed query.
+ * Search the downloaded regions' indexes, or failing that Nominatim, for
+ * destinations matching a typed query.
+ *
+ * On-device results win outright: when any downloaded region matches, nothing
+ * is sent, so a search inside a downloaded region works offline and stays on
+ * the device. Nominatim is asked only when no region matches (a place outside
+ * every downloaded region, or a region whose package predates the index).
  *
  * Refuses to transmit anything until the disclaimer has been accepted. The
  * screen redirect in `app/_layout.tsx` already keeps a first-launch user away
@@ -190,6 +199,8 @@ function streetOf(address: NominatimAddress): string | undefined {
  *
  * @param query - The user's typed search string.
  * @returns Matching destinations, or an empty array when the request fails.
+ *   A failing on-device index is skipped, never fatal: the online search
+ *   still answers.
  * @throws {DisclaimerNotAcceptedError} When the disclaimer has not been accepted.
  * @throws {SearchSupersededError} When a newer search replaced this one before
  *   it was sent (requests are held to one per second).
@@ -200,6 +211,9 @@ export async function searchDestinations(
   if (!(await hasAcceptedDisclaimer())) {
     throw new DisclaimerNotAcceptedError();
   }
+
+  const onDevice = await searchOnDevice(query).catch(() => []);
+  if (onDevice.length > 0) return onDevice;
 
   const params = new URLSearchParams({
     q: query,

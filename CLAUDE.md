@@ -222,6 +222,9 @@ Key service modules (`services/` directory):
   deviation → crowd signal
 - `tiles/TileManager.ts` — Resumable tile downloads via expo-file-system, SQLite
   tracking
+- `geocoding/Geocoder.ts` — Destination search: the downloaded regions' own
+  search indexes first (`geocoding/OnDeviceSearch.ts`, SQLite FTS5, #208), then
+  Nominatim only when no region matches
 - `routing/RouteEngine.ts` — Smart routing: threat avoidance + resource
   waypoints + deviation detection
 - `routing/ThreatAvoidance.ts` — Point-in-polygon tests, Valhalla

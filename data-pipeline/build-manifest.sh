@@ -51,6 +51,11 @@ if m.get('sha256', {}).get('fuel'):
 if m.get('sha256', {}).get('geocode'):
     region['geocodeSize'] = m['sizes']['geocode']
     region['geocodeSha256'] = m['sha256']['geocode']
+    # The app verifies the index by size and MD5 (it is too big to SHA-256 in
+    # JS); a package built before the digest was added publishes none, and the
+    # app then checks the size alone.
+    if m.get('md5', {}).get('geocode'):
+        region['geocodeMd5'] = m['md5']['geocode']
 # Land-border neighbours, offered after this region is downloaded (#268).
 # Carried from region-definitions.json, which build-region.sh embeds whole as
 # the package manifest's \`region\`. Omitted when absent rather than written as

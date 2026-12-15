@@ -9,7 +9,9 @@ set -euo pipefail
 #   1. a package with both digests publishes pmtilesMd5 and valhallaMd5;
 #   2. a package with no routing archive (size 0, empty digest) publishes no
 #      valhallaMd5, rather than an empty string;
-#   3. a package built before digests existed publishes neither.
+#   3. a package built before digests existed publishes neither;
+#   4. a package with a search index publishes its MD5 as geocodeMd5 (#208),
+#      and one whose index predates that digest publishes none.
 #
 # Usage: ./test-manifest-md5.sh
 
@@ -71,5 +73,35 @@ got="$(published_md5)"
 write_package '{"pmtiles": 10, "valhalla": 20}' ""
 got="$(published_md5)"
 [[ "$got" == "-|-" ]] || fail "pre-digest package: expected '-|-', got '$got'"
+
+# The search index (#208). $1 = the package's md5.geocode, or "" for none.
+published_geocode_md5() {
+  python3 - "$WORK/zz/package/manifest.json" "$1" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    m = json.load(f)
+m["sizes"]["geocode"] = 30
+m["sha256"]["geocode"] = "ab" * 32
+m["md5"] = {"geocode": sys.argv[2]} if sys.argv[2] else {}
+with open(sys.argv[1], "w") as f:
+    json.dump(m, f)
+PY
+  OUTPUT_DIR="$WORK" bash "$PIPELINE_DIR/build-manifest.sh" > /dev/null
+  python3 - "$WORK/manifest.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    r = json.load(f)["regions"][0]
+print(f"{r.get('geocodeSize', '-')}|{r.get('geocodeMd5', '-')}")
+PY
+}
+
+GC="00112233445566778899aabbccddeeff"
+write_package '{"pmtiles": 10, "valhalla": 0}' ""
+got="$(published_geocode_md5 "$GC")"
+[[ "$got" == "30|$GC" ]] || fail "search index digest: expected '30|$GC', got '$got'"
+
+write_package '{"pmtiles": 10, "valhalla": 0}' ""
+got="$(published_geocode_md5 "")"
+[[ "$got" == "30|-" ]] || fail "pre-digest search index: expected '30|-', got '$got'"
 
 echo "PASS: archive MD5s (build-manifest.sh)"

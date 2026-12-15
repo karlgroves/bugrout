@@ -176,6 +176,9 @@ print(h.hexdigest())
 }
 PMTILES_MD5=$(md5_of "$PACKAGE_DIR/${REGION_ID}.pmtiles")
 VALHALLA_MD5=$(md5_of "$PACKAGE_DIR/${REGION_ID}.valhalla.tar.gz")
+# The search index is too large to hash in JS (Maryland's is 134 MB), so the
+# app checks it by MD5 natively, as it does the archives above (#208).
+GEOCODE_MD5=$(md5_of "$GEOCODE_FILE")
 
 cat > "$PACKAGE_DIR/manifest.json" << EOF
 {
@@ -207,7 +210,8 @@ cat > "$PACKAGE_DIR/manifest.json" << EOF
   },
   "md5": {
     "pmtiles": "$PMTILES_MD5",
-    "valhalla": "$VALHALLA_MD5"
+    "valhalla": "$VALHALLA_MD5",
+    "geocode": "$GEOCODE_MD5"
   }
 }
 EOF
