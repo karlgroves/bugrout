@@ -18,11 +18,13 @@ import { StatusIndicator } from "@/components/common/StatusIndicator";
 import { BatteryWarning } from "@/components/navigation/BatteryWarning";
 import { DeviationBanner } from "@/components/navigation/DeviationBanner";
 import { FuelRangeWarning } from "@/components/navigation/FuelRangeWarning";
+import { alertLocationUnavailable } from "@/components/navigation/LocationUnavailableAlert";
 import { ManeuverCard } from "@/components/navigation/ManeuverCard";
 import { RouteBody } from "@/components/navigation/RouteBody";
 import { RouteBottomBar } from "@/components/navigation/RouteBottomBar";
 import { RouteViewToggle } from "@/components/navigation/RouteViewToggle";
 import { alertRouteUnavailable } from "@/components/routing/RouteUnavailableNotice";
+import { UnavoidedThreatNotice } from "@/components/routing/UnavoidedThreatNotice";
 import { colors, spacing, statusIndicator } from "@/constants/theme";
 import { getEmergencyContacts } from "@/db/queries/preferences";
 import { useBattery } from "@/hooks/useBattery";
@@ -39,20 +41,6 @@ import { composeEmergencyMessage, sendEmergencySMS } from "@/utils/sms";
 
 import type { NavigationEvent } from "@/services/navigation/NavigationController";
 import type { LatLng } from "@bugrout/shared";
-
-/**
- * Tell the driver turn-by-turn guidance has stopped because location is
- * unavailable, and where to turn instead.
- *
- * @param onDismiss - Called when the alert is dismissed.
- */
-function alertLocationUnavailable(onDismiss: () => void): void {
-  Alert.alert(
-    "Location unavailable",
-    "BugRout cannot track your location, so navigation has stopped. Turn on location services and start again, and follow official evacuation routes.",
-    [{ text: "OK", onPress: onDismiss }],
-  );
-}
 
 /** Active turn-by-turn navigation view driven by the NavigationController. */
 function NavigationScreen(): React.JSX.Element {
@@ -362,6 +350,14 @@ function NavigationScreen(): React.JSX.Element {
         onAddFuelStop={() => {
           void handleAddFuelStop();
         }}
+      />
+
+      {/* Threat areas the route being driven was not planned around. Stays
+          up for the whole trip; a reroute says it once in the voice guidance
+          (#380). */}
+      <UnavoidedThreatNotice
+        unavoided={activeRoute?.unavoidedThreats}
+        context="navigation"
       />
 
       {/* The essentials stay outside the switch: the advisory badge and

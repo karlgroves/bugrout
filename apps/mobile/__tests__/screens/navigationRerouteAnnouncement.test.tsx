@@ -11,13 +11,14 @@
  */
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { AccessibilityInfo } from "react-native";
 
 import NavigationScreen from "@/app/navigation/[routeId]";
 import { useRouteStore } from "@/stores/useRouteStore";
 import { useSettingsStore } from "@/stores/useSettingsStore";
 
 import type { LocationCallback } from "@/services/location/LocationTracker";
-import type { LatLng, Route } from "@bugrout/shared";
+import type { LatLng, Route, UnavoidedThreats } from "@bugrout/shared";
 
 const ROUTE_ID = "reroute-announcement";
 
@@ -136,6 +137,11 @@ function routeWithId(id: string): Route {
   };
 }
 
+/** A route under the given id that left some threat areas unavoided. */
+function routeLeaving(id: string, unavoided: UnavoidedThreats): Route {
+  return { ...routeWithId(id), unavoidedThreats: unavoided };
+}
+
 /** Feed one GPS fix just past the start and let the async handler finish. */
 async function fix(): Promise<void> {
   await act(async () => {
@@ -196,6 +202,86 @@ describe("navigation screen reroute announcement (#344)", () => {
 
     expect(useRouteStore.getState().activeRoute?.id).toBe("via-fuel");
     expect(routeUpdatedCount()).toBe(1);
+    await view.unmount();
+  });
+});
+
+/** What a reroute onto a route with unavoided threat areas says (#380). */
+const THREAT_PROMPT = "Route updated. It may pass through a threat area.";
+
+/** Reroute through the fuel stop and let the new route settle. */
+async function addFuelStop(): Promise<void> {
+  await fireEvent.press(screen.getByTestId("fuel-range-add-stop-btn"));
+  await act(async () => {
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+}
+
+describe("navigation screen unavoided threat areas (#380)", () => {
+  it("says so in the reroute prompt and shows it for the rest of the trip", async () => {
+    const announce = jest
+      .spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions")
+      .mockImplementation(jest.fn());
+    announce.mockClear();
+    mockCalculate.mockResolvedValue(routeLeaving("via-fuel", 2));
+    const view = await render(<NavigationScreen />);
+    await fix();
+    expect(screen.queryByTestId("unavoided-threats")).toBeNull();
+
+    await addFuelStop();
+
+    // One utterance in the controller's own voice queue, not a second prompt.
+    expect(
+      mockSpeak.mock.calls.filter(([t]) => t === THREAT_PROMPT),
+    ).toHaveLength(1);
+    expect(routeUpdatedCount()).toBe(0);
+    const notice = screen.getByTestId("unavoided-threats");
+    expect(notice).toHaveTextContent(
+      /^2 threat areas on this trip could not be avoided/,
+    );
+    expect(notice.props.accessibilityLiveRegion).toBe("polite");
+    // The notice itself does not announce over the voice guidance.
+    expect(announce).not.toHaveBeenCalledWith(
+      expect.stringContaining("could not be avoided"),
+      expect.anything(),
+    );
+    announce.mockRestore();
+    await view.unmount();
+  });
+
+  it("says it when the recalculated route is no better", async () => {
+    useRouteStore.getState().setRoute(routeLeaving(ROUTE_ID, 1));
+    useRouteStore.getState().startNavigation();
+    mockOffRoute = true;
+    mockCalculate.mockResolvedValue(routeLeaving("recalculated", 1));
+    const view = await render(<NavigationScreen />);
+    await fix();
+
+    await fireEvent.press(screen.getByTestId("reroute-btn"));
+    await act(async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+    });
+
+    expect(mockSpeak).toHaveBeenCalledWith(THREAT_PROMPT);
+    await view.unmount();
+  });
+
+  it('says only "Route updated" when the reroute avoids more areas', async () => {
+    useRouteStore.getState().setRoute(routeLeaving(ROUTE_ID, "all"));
+    useRouteStore.getState().startNavigation();
+    mockCalculate.mockResolvedValue(routeLeaving("via-fuel", 1));
+    const view = await render(<NavigationScreen />);
+    await fix();
+    expect(screen.getByTestId("unavoided-threats")).toBeTruthy();
+
+    await addFuelStop();
+
+    expect(mockSpeak).not.toHaveBeenCalledWith(THREAT_PROMPT);
+    expect(routeUpdatedCount()).toBe(1);
+    // Still shown: the new route leaves one area unavoided.
+    expect(screen.getByTestId("unavoided-threats")).toHaveTextContent(
+      /^1 threat area on this trip could not be avoided/,
+    );
     await view.unmount();
   });
 });

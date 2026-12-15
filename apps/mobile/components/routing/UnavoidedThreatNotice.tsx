@@ -17,6 +17,11 @@
  * a thin component, announced as well as rendered, because
  * accessibilityLiveRegion is Android-only and iOS VoiceOver does not announce
  * a view just because it appeared.
+ *
+ * The navigation screen shows it too, for the route being driven (#380). There
+ * it is not announced: the controller says "Route updated. It may pass through
+ * a threat area." in the voice guidance's own queue, so the notice cannot
+ * interrupt a spoken turn, and the live region carries it on Android.
  */
 
 import { useEffect, useRef } from "react";
@@ -27,42 +32,60 @@ import { announcePolitely } from "@/utils/announce";
 
 import type { UnavoidedThreats } from "@bugrout/shared";
 
+/** Where the notice is shown: before the trip, or while driving it. */
+export type UnavoidedThreatContext = "preview" | "navigation";
+
 /** What the driver can do about it before setting off. */
-const ADVICE = "Check the map and the threat warnings before you set off.";
+const PREVIEW_ADVICE =
+  "Check the map and the threat warnings before you set off.";
+
+/** What the driver can do about it on the way. */
+const NAVIGATION_ADVICE =
+  "Watch for threat areas ahead and follow official evacuation routes.";
 
 /**
  * The notice for the threat areas a route was not planned around.
  *
  * @param unavoided - What the route carries: a count, `"all"`, or nothing.
+ * @param context - Where it is shown, which decides the advice.
  * @returns The notice, or null when the route avoids everything it was asked
  *   to.
  */
 export function unavoidedThreatMessage(
   unavoided: UnavoidedThreats | undefined,
+  context: UnavoidedThreatContext = "preview",
 ): string | null {
   if (unavoided === undefined || unavoided === 0) return null;
+  const advice = context === "navigation" ? NAVIGATION_ADVICE : PREVIEW_ADVICE;
   if (unavoided === "all") {
-    return `Threat areas could not be avoided on this route. It was planned without going around them and may pass through them. ${ADVICE}`;
+    return `Threat areas could not be avoided on this route. It was planned without going around them and may pass through them. ${advice}`;
   }
   if (unavoided === 1) {
-    return `1 threat area on this trip could not be avoided. This route was planned without going around it and may pass through it. ${ADVICE}`;
+    return `1 threat area on this trip could not be avoided. This route was planned without going around it and may pass through it. ${advice}`;
   }
-  return `${String(unavoided)} threat areas on this trip could not be avoided. This route was planned without going around them and may pass through them. ${ADVICE}`;
+  return `${String(unavoided)} threat areas on this trip could not be avoided. This route was planned without going around them and may pass through them. ${advice}`;
 }
 
 /**
  * Props for {@link UnavoidedThreatNotice}.
  */
 interface UnavoidedThreatNoticeProps {
-  /** The previewed route's `unavoidedThreats`. */
+  /** The route's `unavoidedThreats`. */
   unavoided: UnavoidedThreats | undefined;
+  /**
+   * Where it is shown. Defaults to the route preview. On the navigation
+   * screen the advice is for the trip in progress, and it is not announced.
+   */
+  context?: UnavoidedThreatContext;
 }
 
 /** The unavoided-threat notice, or nothing when everything was avoided. */
 export function UnavoidedThreatNotice({
   unavoided,
+  context = "preview",
 }: UnavoidedThreatNoticeProps): React.JSX.Element | null {
-  const message = unavoidedThreatMessage(unavoided);
+  const message = unavoidedThreatMessage(unavoided, context);
+  const announce = context === "preview";
   const announced = useRef<string | null>(null);
 
   // Announced once per message, not on every render: an announcement speaks
@@ -74,14 +97,14 @@ export function UnavoidedThreatNotice({
   // iOS interrupts speech in progress. The helper keeps the plain call on web,
   // which has no queued one (#383).
   useEffect(() => {
-    if (message === null) {
+    if (message === null || !announce) {
       announced.current = null;
       return;
     }
     if (announced.current === message) return;
     announced.current = message;
     announcePolitely(message);
-  }, [message]);
+  }, [message, announce]);
 
   if (message === null) return null;
   return (

@@ -38,7 +38,9 @@ import { useRouteStore } from "@/stores/useRouteStore";
 import { useSettingsStore } from "@/stores/useSettingsStore";
 import { haversineDistance } from "@/utils/geo";
 
+import { allManeuvers, maneuverInstruction } from "./directions";
 import { MANEUVER_PASSED_THRESHOLD, maneuverIndexAhead } from "./ManeuverAhead";
+import { rerouteSpeech } from "./rerouteSpeech";
 import { createTripFollowers } from "./TripFollowers";
 
 import type { LatLng, Route, RouteManeuver } from "@bugrout/shared";
@@ -162,7 +164,7 @@ export async function start(
   }
 
   // Announce departure
-  announceVoice(getManeuverInstruction(route, 0) ?? "Starting navigation");
+  announceVoice(maneuverInstruction(route, 0) ?? "Starting navigation");
   track(Events.ROUTE_STARTED, {
     distance_km: Math.round(route.distance / 1000),
     legs: route.legs.length,
@@ -201,7 +203,7 @@ export async function release(onEvent: NavigationEventHandler): Promise<void> {
 function emitCurrentManeuver(): void {
   if (!state) return;
   const index = state.currentManeuverIndex;
-  const maneuver = getAllManeuvers(state.route).at(index);
+  const maneuver = allManeuvers(state.route).at(index);
   if (maneuver) emit({ type: "maneuver_advance", index, maneuver });
 }
 
@@ -257,6 +259,9 @@ export function isActive(): boolean {
 export function updateRoute(newRoute: Route): void {
   if (!state) return;
 
+  // One utterance, warning of threat areas when it applies (#380).
+  const speech = rerouteSpeech(state.route, newRoute);
+
   state.route = newRoute;
   state.currentManeuverIndex = 0;
   state.lastSpokenManeuverIndex = -1;
@@ -264,7 +269,7 @@ export function updateRoute(newRoute: Route): void {
   state.needsResync = true;
   state.resumeFromIndex = 0;
 
-  announceVoice("Route updated");
+  announceVoice(speech);
 }
 
 /**
@@ -310,7 +315,7 @@ async function handleLocationUpdate(update: LocationUpdate): Promise<void> {
   }
 
   // 4. Advance maneuver if we've passed the current one
-  const maneuvers = getAllManeuvers(route);
+  const maneuvers = allManeuvers(route);
   const currentManeuverIndex = resyncManeuverIndex(position, maneuvers);
   const currentManeuver = maneuvers[currentManeuverIndex];
   if (currentManeuverIndex < maneuvers.length && currentManeuver) {
@@ -514,19 +519,4 @@ function announceVoice(text: string): void {
   });
 
   emit({ type: "voice", text });
-}
-
-/**
- * Get a specific maneuver instruction text.
- */
-function getManeuverInstruction(route: Route, index: number): string | null {
-  const maneuvers = getAllManeuvers(route);
-  return maneuvers[index]?.instruction ?? null;
-}
-
-/**
- * Flatten all maneuvers from all legs into a single array.
- */
-function getAllManeuvers(route: Route): RouteManeuver[] {
-  return route.legs.flatMap((leg) => leg.maneuvers);
 }
