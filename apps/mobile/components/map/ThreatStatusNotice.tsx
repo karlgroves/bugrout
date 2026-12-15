@@ -95,6 +95,26 @@ export function staleThreatMessage(
 }
 
 /**
+ * Announce `message` through {@link announcePolitely} once each time it
+ * changes, not on every render. Null says nothing, and lets the same message
+ * be announced again if it comes back.
+ *
+ * @param message - The text to announce, or null for nothing.
+ */
+function useAnnounceOnChange(message: string | null): void {
+  const announced = useRef<string | null>(null);
+  useEffect(() => {
+    if (message === null) {
+      announced.current = null;
+      return;
+    }
+    if (announced.current === message) return;
+    announced.current = message;
+    announcePolitely(message);
+  }, [message]);
+}
+
+/**
  * The stale-threat-data line on the route preview, or nothing while every
  * cached source is within its refresh interval (#340).
  *
@@ -109,20 +129,10 @@ export function StaleThreatNotice(): React.JSX.Element | null {
   const dataAsOf = useThreatStore((s) => s.dataAsOf);
   const failedSources = useThreatStore((s) => s.failedSources);
   const message = staleThreatMessage(dataAsOf, failedSources, Date.now());
-  const announced = useRef<string | null>(null);
-
-  // Once per message, not on every render. The message carries the data's
-  // age, so a re-render after the age crosses into the next hour (or day)
-  // announces the new wording; a re-render within the same hour does not.
-  useEffect(() => {
-    if (message === null) {
-      announced.current = null;
-      return;
-    }
-    if (announced.current === message) return;
-    announced.current = message;
-    announcePolitely(message);
-  }, [message]);
+  // The message carries the data's age, so a re-render after the age crosses
+  // into the next hour (or day) announces the new wording; a re-render within
+  // the same hour does not.
+  useAnnounceOnChange(message);
 
   if (message === null) return null;
   return (
@@ -137,7 +147,15 @@ export function StaleThreatNotice(): React.JSX.Element | null {
   );
 }
 
-/** The threat-data status line, or nothing while every source is current. */
+/**
+ * The threat-data status line, or nothing while every source is current.
+ *
+ * On the route preview it is announced as well as rendered (#411), queued
+ * like the other notices there, for the reason {@link StaleThreatNotice}
+ * gives. On the map it is not: a background refresh can fail and recover
+ * with connectivity while the driver is busy with something else, and
+ * whether that should interrupt them is a separate decision.
+ */
 export function ThreatStatusNotice({
   context,
 }: {
@@ -145,10 +163,13 @@ export function ThreatStatusNotice({
 }): React.JSX.Element | null {
   const failedSources = useThreatStore((s) => s.failedSources);
   const message = threatStatusMessage(failedSources, context);
+  const isRoute = context === "route";
+  useAnnounceOnChange(isRoute ? message : null);
   if (message === null) return null;
   return (
     <Text
-      style={[styles.text, context === "route" && styles.route]}
+      style={[styles.text, isRoute && styles.route]}
+      accessibilityRole={isRoute ? "alert" : undefined}
       accessibilityLiveRegion="polite"
       testID="threat-status"
     >
