@@ -527,6 +527,6 @@ function getManeuverInstruction(route: Route, index: number): string | null {
 /**
  * Flatten all maneuvers from all legs into a single array.
  */
-function getAllManeuvers(route: Route): RouteManeuver[] {
+export function getAllManeuvers(route: Route): RouteManeuver[] {
   return route.legs.flatMap((leg) => leg.maneuvers);
 }
