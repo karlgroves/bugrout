@@ -1,8 +1,9 @@
 # Sprint 0 Spike — Native Valhalla embedding (Approach A)
 
 **Status:** since #385 (for #145), the iOS Simulator (arm64) build links and
-routes in-process. Device (iphoneos) and Android builds, and on-device
-validation, are still pending. **Recommendation:** commit to **Approach A
+routes in-process. `build-ios.sh` also builds an arm64 device (iphoneos) slice,
+and an app built for a device links against it. Android builds and on-device
+validation are still pending. **Recommendation:** commit to **Approach A
 (in-process, `actor_t`)**. Approach B as originally scaffolded (subprocess HTTP
 server) is **not viable on iOS** — see below.
 
@@ -118,9 +119,9 @@ The `build-ios.sh` / `build-android.sh` scripts in `build-scripts/` build with
 `ENABLE_SERVICES=OFF` and `ENABLE_HTTP=OFF`, producing a static `libvalhalla.a`
 (not the `valhalla_service` binary). `build-ios.sh` merges protobuf, abseil and
 LZ4 into that one archive and stages every header the module compiles against in
-`bin/ios/include`, so the podspec never reads a build tree. It builds the iOS
-Simulator (arm64) slice only; a device slice needs a second pass with
-`CMAKE_OSX_SYSROOT=iphoneos`.
+`bin/ios/include`, so the podspec never reads a build tree. It builds two arm64
+slices, iOS device (`iphoneos`) and iOS Simulator, each in its own build tree,
+and puts both in the xcframework. No Intel Simulator slice is built.
 
 **Estimated added binary size (arm64, release, stripped):** ~12–20 MB for
 `libvalhalla.a` + protobuf + boost-compiled bits, before the routing _tiles_
@@ -180,7 +181,7 @@ framework-agnostic, so the promotion only touches the thin binding layer.
 cd apps/mobile/native-modules/valhalla/build-scripts
 ./fetch-deps.sh                       # clones valhalla 3.5.1 + boost/protobuf/lz4
 ./build-ios.sh                        # → ../bin/ios/{valhalla.xcframework,include}
-                                      #   iOS Simulator arm64 only
+                                      #   arm64 device + Simulator slices
 ANDROID_NDK_HOME=… ./build-android.sh # → ../bin/android/jniLibs/<abi>/
 
 # enable the config plugin in app.config.ts:
@@ -191,11 +192,12 @@ npx expo prebuild --clean
 EXPO_PUBLIC_VALHALLA_APPROACH=native npx eas build --profile preview --platform ios
 ```
 
-The EAS step needs a device slice, which `build-ios.sh` does not build yet;
-until it does, run the app in the iOS Simulator (`npx expo run:ios`). Then on
-device: download a region (gets the Valhalla tile tarball), kill the app,
-relaunch with no connectivity, and confirm "Bug Out" returns a real route with
-the Fly URL unset.
+`bin/` is not committed, so an EAS build in the cloud does not have the
+xcframework yet; switching EAS builds to this approach is #388. Until then,
+build locally: `npx expo run:ios --device` for a phone, or `npx expo run:ios`
+for the Simulator. Then on device: download a region (gets the Valhalla tile
+tarball), kill the app, relaunch with no connectivity, and confirm "Bug Out"
+returns a real route with the Fly URL unset.
 
 ## 9. Go / no-go
 
