@@ -20,12 +20,17 @@ set -euo pipefail
 # An Intel (x86_64) Simulator slice is NOT built. It has not been attempted, so
 # this script does not pretend to.
 #
-# Prerequisites: Xcode with the iOS and iOS Simulator SDKs, CMake 3.20+ (tested 4.4),
-# Ninja, pkg-config. Run fetch-deps.sh first.
+# Prerequisites: Xcode with the iOS and iOS Simulator SDKs, CMake 3.20+
+# (tested 4.4), Ninja, pkg-config. Run fetch-deps.sh first.
 #
 # Usage: ./build-ios.sh
 # BUILD_ROOT and OUTPUT_DIR may be overridden, e.g. to rebuild into a scratch
 # directory and compare against an existing build.
+#
+# Slice build trees live under ${BUILD_ROOT}/ios/<slice>/. The trees of the
+# older single-slice layout (ios/sim as a Valhalla CMake tree, ios/stage,
+# protobuf/ios-sim*, lz4-ios) are neither reused nor removed; delete them by
+# hand. protobuf/host and protobuf/host-install are still used.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODULE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
