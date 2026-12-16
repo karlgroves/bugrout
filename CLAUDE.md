@@ -65,8 +65,9 @@ pnpm run lint:actions
 # brew install osmium-tool). CI runs it on PRs touching data-pipeline/
 # Suites: the fuel extractor, the destination search index extractor (#208),
 # the region id -> Geofabrik slug lookup that keeps pipeline ids and app ids
-# the same set of things (#241), the region neighbours, and the flood
-# placeholder marker (#309).
+# the same set of things (#241), the region neighbours, the flood
+# placeholder marker (#309), and the R2 upload path (#449: every put passes
+# --remote and is read back).
 pnpm run test:pipeline
 
 # Lint all workspaces / autofix
