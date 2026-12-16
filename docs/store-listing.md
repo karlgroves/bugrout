@@ -23,6 +23,21 @@ state.
 | Up to 5 contacts; a text opens for the user to send   | `app/contacts`, `utils/sms.ts` (a one-time snapshot)                                                                                                            |
 | No account, no advertising; what leaves the device    | `constants/legal.ts`, `apple_privacy.json`, `android_data_safety.json`, all cross-checked against the code by `__tests__/docs/privacyLabelDrift.test.ts` (#206) |
 
+## Pricing: no free tier
+
+There is no free tier (ADR 0009 Decision 2, 2026-12-16). New users get a 14-day
+trial with everything unlocked, delivered as an App Store introductory offer,
+and the app is paid-only after it. The listing must never describe the app as
+free beyond the trial — no "free tier", "free download" or free county or region
+limit.
+
+The trial and paywall are not built yet:
+[#447](https://github.com/karlgroves/bugrout/issues/447). Until it lands the
+listing makes no pricing claim at all. When it lands, the description must state
+the trial length, what it costs after the trial and how that is billed
+(Guideline 3.1.2 for an auto-renewable subscription), and this section records
+the evidence for each of those claims.
+
 ## Claims removed until the work lands
 
 | Removed claim                                      | Why it's not true today                                            | Reinstate with  |
