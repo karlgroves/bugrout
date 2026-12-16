@@ -383,15 +383,20 @@ description and review scrutiny. Factor into approval timeline.
 
 ### 9.1 MVP Revenue Model
 
-| Field                   | Detail                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------- |
-| Model                   | One-time purchase with freemium gating                                                      |
-| Free Tier               | Basic routing + single offline region (up to 3 counties) + threat overlays                  |
-| Paid Tier (BugRout Pro) | $29.99 one-time purchase                                                                    |
-| Pro Includes            | Unlimited regions, all resource layers (fuel/water/shelter), scenario presets, crowd signal |
-| B2G / B2B               | Annual license per agency — target $2,000–$10,000/yr depending on jurisdiction size         |
+| Field                | Detail                                                                                                                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Model                | Paid-only after a free trial. No free tier (ADR 0009 Decision 2, 2026-12-16)                                                                                                                                                   |
+| Free Trial           | 14 days with everything unlocked, delivered as an App Store introductory offer                                                                                                                                                 |
+| After the Trial      | Paid access only. Product type and price are set in [#447](https://github.com/karlgroves/bugrout/issues/447): introductory offers attach to auto-renewable subscriptions, so the earlier $29.99 one-time figure is not assumed |
+| Paid Access Includes | Unlimited regions, all resource layers (fuel/water/shelter), scenario presets, crowd signal                                                                                                                                    |
+| B2G / B2B            | Annual license per agency — target $2,000–$10,000/yr depending on jurisdiction size                                                                                                                                            |
 
 ### 9.2 Rationale
+
+The first two points below were written for the one-time purchase that §9.1 used
+to describe. ADR 0009 Decision 2 replaced the free tier with a trial, and
+whether one-time pricing survives that is decided in
+[#447](https://github.com/karlgroves/bugrout/issues/447).
 
 - **One-time purchase is the highest trust signal for a safety app.**
   Subscriptions create doubt about service continuity. The target audience has

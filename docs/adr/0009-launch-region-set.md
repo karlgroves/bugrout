@@ -1,7 +1,8 @@
-# ADR 0009: Which regions ship at launch, and what the free tier covers
+# ADR 0009: Which regions ship at launch, and whether there is a free tier
 
-- Status: **Decision 1 accepted** (L2) by the product owner 2026-11-06; Decision
-  2 still **Proposed**
+- Status: **Decision 1 accepted** (L2) by the product owner 2026-11-06;
+  **Decision 2 accepted** by the product owner 2026-12-16 — no free tier, a
+  14-day full free trial instead (F1–F3 rejected)
 - Date: 2026-10-28
 - Context: Issue #196 (coverage beyond one state, spec open question #2);
   related #147 (publish more regions), #146 (routing tarball), #195 (ELF), #157
@@ -145,7 +146,10 @@ measured rather than estimated.
 **F3. Cap the free tier by size rather than by counties** — one region up to N
 MB, which the manifest already carries the data to enforce.
 
-### Recommendation
+### Recommendation (superseded)
+
+This was the recommendation put to the owner. It was not taken: see the Decision
+section below.
 
 **F1 now, F3 if large states make it necessary.** F1 makes the stated model
 match the shipped product, which is the thing App Store Guideline 2.3.1 and
@@ -185,4 +189,32 @@ build each by its id. Building them and publishing to R2 is owner-only work,
 blocked on the credential in #157; a definition is not a published region, and
 the live manifest still lists Maryland alone until that publish happens.
 
-**Decision 2: not yet made.**
+**Decision 2: no free tier; a 14-day full free trial, then paid-only** —
+accepted 2026-12-16 by the product owner.
+
+New users get 14 days with everything unlocked, delivered as an App Store
+introductory offer. When the trial ends the app is paid-only. There is no
+permanently free level of access, so the question this decision asked — what the
+free tier covers — no longer has a subject.
+
+**F1, F2 and F3 are rejected.** All three described a permanent free tier and
+differed only in how to bound it. The owner chose a trial model instead, so none
+of them applies. The county limit they argued over is gone with the tier.
+
+Consequences of this decision:
+
+- The building work — the introductory offer, the entitlement check that
+  replaces any free-tier gating, the paywall copy and what a lapsed user keeps
+  offline — is tracked in
+  [#447](https://github.com/karlgroves/bugrout/issues/447). This ADR records the
+  decision; it changes no code.
+- App Store introductory offers apply to auto-renewable subscriptions. Spec §9.1
+  previously described a $29.99 one-time purchase and §9.2 argues for one-time
+  pricing over a subscription; #447 has to settle the product type and price,
+  and §9.1 says so rather than quoting a figure that may not survive it.
+- `apps/mobile/constants/counties.ts` no longer backs any pricing promise.
+  Whether county downloads are ever built is a storage question, not a tier
+  question.
+- The store listing must not describe the app as free while #447 is unbuilt, and
+  once it lands must state the trial length and what follows it
+  (`docs/store-listing.md`).
