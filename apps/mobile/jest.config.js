@@ -2,7 +2,8 @@ module.exports = {
   preset: "jest-expo",
   transformIgnorePatterns: [
     // pnpm uses .pnpm symlinks, so we need to match both patterns
-    "node_modules/(?!(.pnpm|((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|native-base|react-native-svg|zustand|uuid|@react-native/js-polyfills))",
+    // plist 5 ships only ESM, and `xcode` (through simple-plist) requires it.
+    "node_modules/(?!(.pnpm|((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|native-base|react-native-svg|zustand|uuid|@react-native/js-polyfills|plist/))",
   ],
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/$1",
