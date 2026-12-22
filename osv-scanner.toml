@@ -22,9 +22,9 @@
 #      that a `pnpm.patchedDependencies` shim cannot fix what it breaks.
 #
 #      `stream-json` is the one entry that qualifies, and its block below shows
-#      what clearing all three grounds looks like. `tar` and `glob` (#412) are
-#      here under the owner's 2026-12-10 override-or-ignore ruling: the first
-#      two grounds are measured, and each block says how far the third goes.
+#      what clearing all three grounds looks like. `tar` (#412) is here under
+#      the owner's 2026-12-10 override-or-ignore ruling: the first two grounds
+#      are measured, and its block says how far the third goes.
 #      `decode-uri-component` was
 #      recorded here in #120 on the first two grounds and #124 removed it: the
 #      pin does break query-string@7.1.3's CJS `require`, and no upstream bump
@@ -384,46 +384,6 @@ reason = """tar 7.5.24 (high): node-tar PathReservations.getDirs() quadratic mem
 extracts are the pinned expo template and Expo's own downloads. See the tar \
 block above."""
 
-# glob 6.0.4 / 7.2.3 / 8.1.0: GHSA-c6wh-w8c3-cv3g, fixed only in glob 14.0.6 —
-# category 2 above, under the same 2026-12-10 ruling. The bounded override
-# `glob@>=9 <14.0.6` already moves the 9.x-13.x consumers to 14; this entry is
-# for the three older majors it deliberately does not cross into.
-#
-# The pin breaks, measured not predicted (#412). Widening the override to
-# `"glob@<14.0.6": ">=14.0.6 <15"` passes bundle:check, doctor, the unit tests
-# and prebuild — none of which loads these consumers — but every consumer of the
-# three old majors breaks once loaded, because glob 9+ exports an object, not a
-# callable function:
-#
-#   glob 8 -> detox@20.51.4 src/artifacts/utils/temporaryPath.js does
-#             `promisify(require('glob'))` at load and throws
-#             ERR_INVALID_ARG_TYPE ("original" must be of type function)
-#   glob 7 -> test-exclude@6.0.0 (Jest coverage) throws the same at load;
-#             rimraf@3.0.2 async `glob(p, opts, cb)` throws "glob is not a
-#             function"; @jest/reporters and jest-runtime call
-#             `_glob().default.sync`, and glob 14 has no default export
-#   glob 6 -> rimraf@2.4.5 (mv -> bunyan -> detox), the same async call
-#
-# No upstream bump reaches it: detox@latest is 20.51.4 (`glob: ^8.0.3`), and the
-# Jest 29 line is pinned by jest-expo for SDK 54. Patching would mean shimming
-# five packages against a rewritten API, not one call site.
-#
-# Exposure: moderate, devDependency tooling only. The flaw is that an absolute
-# `ignore` pattern is skipped when the root or cwd contains `{` or `}`. The
-# worst outcome here is a coverage report or a cleanup that includes a file it
-# meant to exclude, and only when the checkout path contains braces.
-# Not in pnpm.auditConfig.ignoreGhsas: moderate and dev-only, so
-# `pnpm audit --prod --audit-level=high` never reports it.
-
-[[IgnoredVulns]]
-id = "GHSA-c6wh-w8c3-cv3g"
-ignoreUntil = 2027-01-09
-reason = """glob <14.0.6 absolute ignore pattern bypassed when root/cwd \
-contains braces (moderate). Fixed only in glob 14, whose non-callable export \
-breaks detox 20.51.4 and test-exclude 6 at load and rimraf 2/3 async globbing; \
-detox@latest still declares ^8.0.3. Dev tooling only; the effect is an ignore \
-pattern not applied, and only under a brace-containing path."""
-
 # Retired category-1 entries, and how each one left.
 #
 # `braces` (GHSA-vfj7-8cjw-p6xm) left on 2026-10-24 because the advisory was
@@ -446,6 +406,11 @@ pattern not applied, and only under a brace-containing path."""
 # **withdrawn upstream** on 2026-11-16, like `braces`; 4.3.1 is still the latest
 # release. OSV-Scanner then reported the entry under "unused ignores". It never
 # had a `pnpm.auditConfig.ignoreGhsas` entry, so nothing else went with it.
+#
+# `glob` (GHSA-c6wh-w8c3-cv3g) left on 2026-12-22 because the advisory was
+# **narrowed upstream** on 2026-12-21 to glob 14.0.0-14.0.5, so the 6.x-8.x
+# copies this entry covered are no longer affected. It never had a
+# `pnpm.auditConfig.ignoreGhsas` entry.
 
 # Retired category-2 entries, and how each one left.
 #
