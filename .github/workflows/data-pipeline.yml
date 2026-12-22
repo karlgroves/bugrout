@@ -141,12 +141,7 @@ jobs:
           for pkg_dir in output/package-*/; do
             REGION_ID=$(basename "$pkg_dir" | sed 's/package-//')
             echo "Uploading $REGION_ID..."
-
-            for file in "$pkg_dir"/*; do
-              FILENAME=$(basename "$file")
-              wrangler r2 object put "bugrout-tiles/${REGION_ID}/${FILENAME}" \
-                --file "$file"
-            done
+            PACKAGE_DIR="$pkg_dir" ./upload-region.sh "$REGION_ID"
           done
 
       - name: Build and upload global manifest

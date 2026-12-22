@@ -83,8 +83,6 @@ echo "  Regions: $(echo "$REGIONS" | python3 -c 'import json,sys; print(len(json
 
 if [[ "$UPLOAD" == "--upload" ]]; then
   echo "  Uploading to R2..."
-  wrangler r2 object put "bugrout-tiles/manifest.json" \
-    --file "$MANIFEST" \
-    --content-type "application/json"
+  "$SCRIPT_DIR/r2-put.sh" "bugrout-tiles/manifest.json" "$MANIFEST" "application/json"
   echo "  Done."
 fi

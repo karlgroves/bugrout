@@ -22,12 +22,14 @@ set -euo pipefail
 # app does not look and give it an id `ResourceSync.stateCodeFor` rejects,
 # skipping every resource lookup (#241).
 #
-# Usage: ./build-region.sh <region-id> [--upload]
+# Usage: ./build-region.sh <region-id> [--upload | --upload-only]
 # Example: ./build-region.sh md
-#          ./build-region.sh md --upload
+#          ./build-region.sh md --upload       build, then publish to R2
+#          ./build-region.sh md --upload-only  publish the package already built
+#                                              (no rebuild, so the MD5s stay put)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REGION_ID="${1:?Usage: $0 <region-id> [--upload]}"
+REGION_ID="${1:?Usage: $0 <region-id> [--upload | --upload-only]}"
 UPLOAD="${2:-}"
 
 # Fails loudly on an unknown id, and names the id to use when handed a slug.
@@ -36,6 +38,12 @@ REGION_NAME="$(printf '%s' "$REGION_DEF" | python3 -c 'import json,sys; print(js
 
 OUTPUT_DIR="$SCRIPT_DIR/output/$REGION_ID"
 PACKAGE_DIR="$OUTPUT_DIR/package"
+
+# Publish what is already in the package directory, without rebuilding it. A
+# rebuild produces a new Valhalla archive and so a new MD5 (#449).
+if [[ "$UPLOAD" == "--upload-only" ]]; then
+  exec "$SCRIPT_DIR/upload-region.sh" "$REGION_ID"
+fi
 
 echo "========================================"
 echo "  BugRout Regional Package Builder"
@@ -221,49 +229,7 @@ echo ""
 
 # --- Upload to R2 (optional) ---
 if [[ "$UPLOAD" == "--upload" ]]; then
-  echo "=== Uploading to Cloudflare R2 ==="
-
-  if ! command -v wrangler &> /dev/null; then
-    echo "Error: wrangler CLI not found. Install with: npm install -g wrangler"
-    exit 1
-  fi
-
-  BUCKET="bugrout-tiles"
-
-  echo "  Uploading PMTiles..."
-  wrangler r2 object put "$BUCKET/${REGION_ID}/${REGION_ID}.pmtiles" \
-    --file "$PACKAGE_DIR/${REGION_ID}.pmtiles" \
-    --content-type "application/octet-stream"
-
-  echo "  Uploading Valhalla tiles..."
-  wrangler r2 object put "$BUCKET/${REGION_ID}/${REGION_ID}.valhalla.tar.gz" \
-    --file "$PACKAGE_DIR/${REGION_ID}.valhalla.tar.gz" \
-    --content-type "application/gzip"
-
-  echo "  Uploading flood zones..."
-  wrangler r2 object put "$BUCKET/${REGION_ID}/${REGION_ID}.flood.geojson" \
-    --file "$PACKAGE_DIR/${REGION_ID}.flood.geojson" \
-    --content-type "application/geo+json"
-
-  echo "  Uploading search index..."
-  wrangler r2 object put "$BUCKET/${REGION_ID}/${REGION_ID}.geocode.sqlite" \
-    --file "$GEOCODE_FILE" \
-    --content-type "application/vnd.sqlite3"
-
-  echo "  Uploading resource data..."
-  for f in "${REGION_ID}.fuel.json" "${REGION_ID}.water.rdb" "elf-weights.json"; do
-    if [[ -f "$PACKAGE_DIR/$f" ]]; then
-      wrangler r2 object put "$BUCKET/${REGION_ID}/$f" \
-        --file "$PACKAGE_DIR/$f"
-    fi
-  done
-
-  echo "  Uploading manifest..."
-  wrangler r2 object put "$BUCKET/${REGION_ID}/manifest.json" \
-    --file "$PACKAGE_DIR/manifest.json" \
-    --content-type "application/json"
-
-  echo "  Upload complete."
+  "$SCRIPT_DIR/upload-region.sh" "$REGION_ID"
 fi
 
 echo ""

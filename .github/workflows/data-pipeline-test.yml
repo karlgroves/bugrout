@@ -10,11 +10,13 @@ on:
     paths:
       - "data-pipeline/**"
       - .github/workflows/data-pipeline-test.yml
+      - .github/workflows/data-pipeline.yml
   push:
     branches: [main, develop]
     paths:
       - "data-pipeline/**"
       - .github/workflows/data-pipeline-test.yml
+      - .github/workflows/data-pipeline.yml
   workflow_dispatch:
 
 concurrency:
@@ -45,3 +47,6 @@ jobs:
 
       - name: Test flood-file.sh (placeholder marker, #309)
         run: bash data-pipeline/fema/test-flood-file.sh
+
+      - name: Test the R2 upload path (#449)
+        run: bash data-pipeline/test-r2-upload.sh
