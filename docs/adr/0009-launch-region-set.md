@@ -208,10 +208,10 @@ Consequences of this decision:
   offline — is tracked in
   [#447](https://github.com/karlgroves/bugrout/issues/447). This ADR records the
   decision; it changes no code.
-- App Store introductory offers apply to auto-renewable subscriptions. Spec §9.1
-  previously described a $29.99 one-time purchase and §9.2 argues for one-time
-  pricing over a subscription; #447 has to settle the product type and price,
-  and §9.1 says so rather than quoting a figure that may not survive it.
+- App Store introductory offers apply to auto-renewable subscriptions, so the
+  product is an auto-renewing annual subscription (product owner, 2026-12-16, on
+  #447). It replaces the $29.99 one-time purchase that spec §9.1 described and
+  §9.2 argued for. The price is still to be set, in #447.
 - `apps/mobile/constants/counties.ts` no longer backs any pricing promise.
   Whether county downloads are ever built is a storage question, not a tier
   question.

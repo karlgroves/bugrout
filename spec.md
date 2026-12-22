@@ -383,20 +383,20 @@ description and review scrutiny. Factor into approval timeline.
 
 ### 9.1 MVP Revenue Model
 
-| Field                | Detail                                                                                                                                                                                                                         |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Model                | Paid-only after a free trial. No free tier (ADR 0009 Decision 2, 2026-12-16)                                                                                                                                                   |
-| Free Trial           | 14 days with everything unlocked, delivered as an App Store introductory offer                                                                                                                                                 |
-| After the Trial      | Paid access only. Product type and price are set in [#447](https://github.com/karlgroves/bugrout/issues/447): introductory offers attach to auto-renewable subscriptions, so the earlier $29.99 one-time figure is not assumed |
-| Paid Access Includes | Unlimited regions, all resource layers (fuel/water/shelter), scenario presets, crowd signal                                                                                                                                    |
-| B2G / B2B            | Annual license per agency — target $2,000–$10,000/yr depending on jurisdiction size                                                                                                                                            |
+| Field                | Detail                                                                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model                | Paid-only after a free trial. No free tier (ADR 0009 Decision 2, 2026-12-16)                                                                                                                            |
+| Free Trial           | 14 days with everything unlocked, delivered as an App Store introductory offer                                                                                                                          |
+| After the Trial      | Paid access only, on an auto-renewing annual subscription that replaces the earlier $29.99 one-time purchase. The price is still to be set, in [#447](https://github.com/karlgroves/bugrout/issues/447) |
+| Paid Access Includes | Unlimited regions, all resource layers (fuel/water/shelter), scenario presets, crowd signal                                                                                                             |
+| B2G / B2B            | Annual license per agency — target $2,000–$10,000/yr depending on jurisdiction size                                                                                                                     |
 
 ### 9.2 Rationale
 
 The first two points below were written for the one-time purchase that §9.1 used
-to describe. ADR 0009 Decision 2 replaced the free tier with a trial, and
-whether one-time pricing survives that is decided in
-[#447](https://github.com/karlgroves/bugrout/issues/447).
+to describe. ADR 0009 Decision 2 replaced that with an auto-renewing annual
+subscription after a free trial, so they record the earlier reasoning and do not
+describe the current model.
 
 - **One-time purchase is the highest trust signal for a safety app.**
   Subscriptions create doubt about service continuity. The target audience has
@@ -531,7 +531,7 @@ Each sprint is 2 weeks. Total MVP timeline: **12 weeks (6 sprints).**
 | 1   | Valhalla native vs. local HTTP: which embedding approach do we commit to after the Sprint 0 spike?      | Engineering Lead | End of Sprint 0 |
 | 2   | Which state(s) do we ship offline tiles for at launch? One state (CA) or multi-state?                   | Product          | Sprint 1        |
 | 3   | Do we pursue Waze CCP partnership pre-launch? Requires gov/nonprofit affiliation.                       | BD / Founders    | Sprint 2        |
-| 4   | One-time $29.99 confirmed, or do we A/B test $19.99 vs $39.99 at launch?                                | Founders         | Sprint 3        |
+| 4   | What is the price of the annual subscription? (#447)                                                    | Founders         | Sprint 3        |
 | 5   | Legal entity and insurance: what product liability coverage is appropriate for a safety navigation app? | Founders / Legal | Pre-Beta        |
 | 6   | App name "BugRout" — trademark search completed? Any concerns with App Store framing?                   | Founders / Legal | Sprint 1        |
 | 7   | B2G pilot: do we have any county OEM contacts for a soft launch partnership?                            | BD / Founders    | Sprint 4        |
