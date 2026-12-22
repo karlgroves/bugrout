@@ -40,7 +40,7 @@ blockExoticSubdeps: true
 
 # Pinned exemptions from `trustPolicy`, every one a verified false positive.
 #
-# All ten are the same defect in the check, not eleven separate judgement
+# All ten are the same defect in the check, not ten separate judgement
 # calls. `trustPolicy: no-downgrade` compares publish *dates* across the whole
 # package and treats a missing provenance attestation as trust going backwards.
 # npm provenance, though, attaches to the *release path*, not to the version: a
@@ -56,8 +56,9 @@ blockExoticSubdeps: true
 #
 # Scope is an exact name at an exact version — never a package-wide relaxation.
 # A genuine downgrade in any other package, or in a different version of these,
-# still fails the install. Verified by pointing the former semver entry at semver@6.3.0
-# instead: the install failed again on 6.3.1, so the match is per-version.
+# still fails the install. Verified by pointing the former semver entry at
+# semver@6.3.0 instead: the install failed again on 6.3.1, so the match is
+# per-version.
 #
 # How the list was produced, and how to reproduce it: pnpm reports one violation
 # per install, so discovering eleven took eleven installs. Reading the lockfile

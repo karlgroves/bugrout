@@ -131,7 +131,7 @@ evidence that a resolved version is the intended one.
 The lesson is narrower than "add a bound": an unbounded override is invisible
 once it drifts, because the resolved version only appears in the lockfile. Diff
 the resolved versions, not just the manifest, whenever an override changes. The
-sweep that bounded every one of them was #126; there are 41 now, and all 41 are
+sweep that bounded every one of them was #126; there are 45 now, and all 45 are
 bounded.
 
 **Bounding an override is half the check. The other half is the consumer.** A
@@ -148,27 +148,30 @@ the entries here crossed an _exact_ pin:
 | `markdownlint-cli2@0.23.2`     | `js-yaml@5.2.2`      | `5.4.2`   |
 | `markdownlint-cli2@0.23.2`     | `markdown-it@14.3.0` | `14.3.2`  |
 
-**Three cross a pin today, and none is one of the five above.** The 2026-10-11
+**Four cross a pin today, and none is one of the five above.** The 2026-10-11
 tooling update moved both consumers onto the fixed versions themselves
 (`wrangler@4.147.0` brings `miniflare@5.20261001.0-alpha`, which declares
 `sharp@0.35.4` and `undici@7.29.1` exactly; `markdownlint-cli2@0.23.3` declares
 `smol-toml@1.8.0`, `js-yaml@5.4.1` and `markdown-it@15.0.1`), and then new
 advisories landed above three of those pins — two on the same day, and
-`markdown-it`'s in October:
+`markdown-it`'s in October. The fourth, `semver`, was added on 2026-12-22:
 
 | consumer                       | declares             | forced to | advisory            |
 | ------------------------------ | -------------------- | --------- | ------------------- |
 | `miniflare@5.20261001.0-alpha` | `sharp@0.35.4`       | `0.35.5`  | GHSA-wq5f-xc86-pv6w |
 | `markdownlint-cli2@0.23.3`     | `smol-toml@1.8.0`    | `1.9.0`   | GHSA-r4xh-jqrq-34v2 |
 | `markdownlint-cli2@0.23.3`     | `markdown-it@15.0.1` | `15.0.3`  | GHSA-gfr2-rv44-r23c |
+| `react-native-worklets@0.5.1`  | `semver@7.7.2`       | `7.8.6`   | GHSA-rfgr-cjwv-66j6 |
 
-All three were exercised through the live resolution path. `sharp@0.35.5` loads
+All four were exercised through the live resolution path. `sharp@0.35.5` loads
 from miniflare's own `node_modules` link (libvips 8.18.7) and encodes a PNG, and
 `wrangler dev` serves the tile-server's `/health` with `check-headers.js`
 passing. `smol-toml@1.9.0` parses a document through `markdownlint-cli2`'s link,
 and `pnpm run markdownlint` passes. `markdown-it@15.0.3` resolves from
 `markdownlint-cli2`'s own link and renders headings, a list and inline code, and
-`pnpm run markdownlint` passes on all 25 files.
+`pnpm run markdownlint` passes on all 25 files. Worklets uses `semver` only in
+its `validate-react-native-version.js`, which under 7.8.6 still accepts React
+Native 0.81.5 and rejects 0.60.0.
 
 `markdown-it` is the one to drop first: **`markdownlint-cli2@0.24.0` declares
 `markdown-it@15.0.3` itself**, so the override becomes redundant the moment that
@@ -260,7 +263,7 @@ backport — `glob@13.0.7`, the `v13-legacy` release, is still reported affected
 so `glob@>=9 <14.0.2` → `>=14.0.2 <15` moves every 13.x copy onto 14.x, outside
 the `^13.0.0` that `@expo/cli`, `@expo/config`, `@expo/config-plugins`,
 `@expo/fingerprint` and `@expo/metro-config` all declare, at their latest
-releases too. That is the first of three deliberate exceptions to "same major as
+releases too. That is the first of five deliberate exceptions to "same major as
 its replacement" above, and to ADR 0007's current-major bound, made in #302. It
 is still bounded on both sides, so it cannot drift on to 15.
 
@@ -340,6 +343,24 @@ also swaps katex's `commander` from 8.3.0 to 15.1.0, which needs Node ≥22.12
 (`engines` here is `^22.22.2 || >=24.15.0`) and is loaded only by katex's CLI,
 never by `katex.js`. Retire the entry when `micromark-extension-math` declares
 katex 0.18 itself, or when markdownlint stops depending on it.
+
+**A fourth and a fifth entry cross a major on purpose: `plist` and `parse5`.**
+Neither has a backport. GHSA-rwwr-mcmf-whxp covers every `plist` below 5.0.1, so
+`plist@<5.0.1` → `>=5.0.1 <6` moves 3.1.1 to 5.2.2, outside the `^3.0.5` that
+`simple-plist@1.3.1` declares. GHSA-wp8c-jm64-5g84 covers `parse5` 7.0.0 up to
+8.1.1, so `parse5@>=7 <8.1.1` → `>=8.1.1 <9` moves 7.3.0 to 8.1.1, outside the
+`^7.1.1` of `jsdom@20.0.3` and the `^7.0.0` of `@types/jsdom@20.0.1`. Both rest
+on the repository owner's 2026-12-10 ruling (#412): take a fixed version even
+across a major when it passes its tests. Both are bounded on both sides.
+
+They were exercised, not argued. Both packages are ESM-only and their consumers
+are CommonJS, so loading them needs a Node that can `require()` an ES module. On
+Node 22.16.0 (the EAS build version) and 26.15.1, `simple-plist` writes and
+reads XML and binary plists, `jsdom` parses and serializes HTML, and
+`expo prebuild --platform all` completes. Jest cannot `require()` an ES module,
+so `apps/mobile/jest.config.js` transforms `plist`. Retire the entries when
+`simple-plist` declares plist 5 and `jest-environment-jsdom` moves to a jsdom
+that declares parse5 8.
 
 **A dead override says nothing either.** An entry whose package has left the
 tree, or moved to a release line its selector does not cover, matches nothing
@@ -578,12 +599,13 @@ Three of them make the pattern concrete:
   has never had one.
 - **`react-native-worklets@0.5.1`** — `0.6.0-nightly-20250908` was published
   from CI with provenance the day before, so a stable release cut by the
-  package's own maintainer reads as a downgrade from a nightly. **None of these
-  versions is ours to move.** The five Expo packages plus reanimated and screens
-  are pinned by the SDK 54 set that `pnpm run doctor` enforces, worklets 0.5.1
-  is what reanimated 4.1.7 requires, and `undici-types` and `semver` are
-  transitive. So the choice is not "exempt these or upgrade them"; it is "exempt
-  these or make no dependency change at all".
+  package's own maintainer reads as a downgrade from a nightly.
+
+**None of these versions is ours to move.** The five Expo packages plus
+reanimated and screens are pinned by the SDK 54 set that `pnpm run doctor`
+enforces, worklets 0.5.1 is what reanimated 4.1.7 requires, and `undici-types`
+is transitive. So the choice is not "exempt these or upgrade them"; it is
+"exempt these or make no dependency change at all".
 
 #### How the list was produced
 
