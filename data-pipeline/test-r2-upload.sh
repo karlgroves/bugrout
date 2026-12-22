@@ -8,10 +8,14 @@ set -euo pipefail
 # fake wrangler stands in for the CLI: it stores objects only when called with
 # --remote (like the real bucket) and otherwise to a "local" store that the
 # test never reads. Pinned here:
-#   1. upload-region.sh lands every package file in the remote store;
+#   1. build-region.sh --upload-only lands every package file in the remote
+#      store, manifest last, without building; build-manifest.sh --upload lands
+#      the global manifest;
 #   2. r2-put.sh fails when the object read back differs from the local file;
-#   3. upload-region.sh fails before any put when the package is incomplete;
-#   4. a put that never reached the remote store (no --remote) is caught.
+#   3. upload-region.sh fails before any put when a file is missing, or does
+#      not match the package manifest;
+#   4. a put that never reached the remote store (no --remote) is caught;
+#   5. no script or workflow has an `r2 object put` without --remote.
 #
 # Usage: ./test-r2-upload.sh
 
@@ -24,7 +28,12 @@ fail() {
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/remote" "$WORK/local" "$WORK/pkg"
+# A copy of the pipeline without osm/, so --upload-only fails if it builds.
+PIPELINE="$WORK/pipeline"
+PKG="$PIPELINE/output/md/package"
+mkdir -p "$WORK/remote" "$WORK/local" "$PKG"
+cp "$SCRIPT_DIR"/{build-region,build-manifest,upload-region,r2-put}.sh "$PIPELINE/"
+cp -R "$SCRIPT_DIR/regions" "$PIPELINE/regions"
 
 cat > "$WORK/wrangler" <<'FAKE'
 #!/usr/bin/env bash
@@ -54,15 +63,26 @@ FAKE
 chmod +x "$WORK/wrangler"
 export FAKE_ROOT="$WORK" WRANGLER="$WORK/wrangler"
 
-for f in zz.pmtiles zz.valhalla.tar.gz zz.flood.geojson zz.geocode.sqlite zz.fuel.json manifest.json; do
-  printf 'content of %s\n' "$f" > "$WORK/pkg/$f"
+FILES=(md.pmtiles md.valhalla.tar.gz md.flood.geojson md.geocode.sqlite md.fuel.json)
+for f in "${FILES[@]}"; do
+  printf 'content of %s\n' "$f" > "$PKG/$f"
 done
+python3 - "$PKG" <<'PY'
+import hashlib, json, sys
+files = {"pmtiles": "md.pmtiles", "valhalla": "md.valhalla.tar.gz", "geocode": "md.geocode.sqlite"}
+md5 = {k: hashlib.md5(open(f"{sys.argv[1]}/{v}", "rb").read()).hexdigest() for k, v in files.items()}
+with open(f"{sys.argv[1]}/manifest.json", "w") as f:
+    json.dump({"regionId": "md", "version": "1", "generatedAt": 1, "files": files, "md5": md5}, f)
+PY
 
 # 1. Every package file reaches the remote store, and no call omits --remote.
-PACKAGE_DIR="$WORK/pkg" "$SCRIPT_DIR/upload-region.sh" zz > /dev/null
-for f in zz.pmtiles zz.valhalla.tar.gz zz.flood.geojson zz.geocode.sqlite zz.fuel.json manifest.json; do
-  [[ -f "$WORK/remote/bugrout-tiles_zz_$f" ]] || fail "$f never reached the remote store"
+"$PIPELINE/build-region.sh" md --upload-only > /dev/null || fail "--upload-only failed"
+for f in "${FILES[@]}" manifest.json; do
+  [[ -f "$WORK/remote/bugrout-tiles_md_$f" ]] || fail "$f never reached the remote store"
 done
+[[ "$(grep '^put' "$WORK/calls.log" | grep -n 'manifest.json')" == "6:"* ]] || fail "the manifest was not uploaded last"
+"$PIPELINE/build-manifest.sh" --upload > /dev/null || fail "build-manifest.sh --upload failed"
+[[ -f "$WORK/remote/bugrout-tiles_manifest.json" ]] || fail "the global manifest never reached the remote store"
 if grep -q 'remote=0' "$WORK/calls.log"; then
   fail "a wrangler call ran without --remote: $(grep 'remote=0' "$WORK/calls.log" | head -1)"
 fi
@@ -78,15 +98,20 @@ fi
 exec "$FAKE_ROOT/wrangler" "$@"
 FAKE
 chmod +x "$WORK/wrangler-corrupt"
-if WRANGLER="$WORK/wrangler-corrupt" "$SCRIPT_DIR/r2-put.sh" bugrout-tiles/zz/manifest.json "$WORK/pkg/manifest.json" > /dev/null 2>&1; then
+if WRANGLER="$WORK/wrangler-corrupt" "$SCRIPT_DIR/r2-put.sh" bugrout-tiles/md/manifest.json "$PKG/manifest.json" > /dev/null 2>&1; then
   fail "r2-put.sh accepted an object whose MD5 differs from the local file"
 fi
 
-# 3. An incomplete package fails before anything is put.
+# 3. An incomplete or stale package fails before anything is put.
 : > "$WORK/calls.log"
-rm "$WORK/pkg/zz.valhalla.tar.gz"
-if PACKAGE_DIR="$WORK/pkg" "$SCRIPT_DIR/upload-region.sh" zz > /dev/null 2>&1; then
-  fail "upload-region.sh accepted a package with no routing archive"
+mv "$PKG/md.flood.geojson" "$WORK/flood"
+if "$PIPELINE/upload-region.sh" md > /dev/null 2>&1; then
+  fail "upload-region.sh accepted a package with no flood file"
+fi
+mv "$WORK/flood" "$PKG/md.flood.geojson"
+printf 'rebuilt\n' > "$PKG/md.valhalla.tar.gz"
+if "$PIPELINE/upload-region.sh" md > /dev/null 2>&1; then
+  fail "upload-region.sh accepted a file that does not match the manifest's MD5"
 fi
 [[ ! -s "$WORK/calls.log" ]] || fail "a put ran before the package was checked"
 
@@ -99,8 +124,13 @@ exec "$FAKE_ROOT/wrangler" "${args[@]}"
 FAKE
 chmod +x "$WORK/wrangler-local"
 rm -f "$WORK"/remote/*
-if WRANGLER="$WORK/wrangler-local" "$SCRIPT_DIR/r2-put.sh" bugrout-tiles/zz/manifest.json "$WORK/pkg/manifest.json" > /dev/null 2>&1; then
+if WRANGLER="$WORK/wrangler-local" "$SCRIPT_DIR/r2-put.sh" bugrout-tiles/md/manifest.json "$PKG/manifest.json" > /dev/null 2>&1; then
   fail "r2-put.sh passed although nothing reached the remote store"
 fi
+
+# 5. No bare put anywhere, the printed hints and the workflow included.
+BARE="$(grep -rn --include='*.sh' --include='data-pipeline.yml' --exclude="$(basename "$0")" 'r2 object put' \
+  "$SCRIPT_DIR" "$SCRIPT_DIR/../.github/workflows" | grep -v -e '--remote' -e ':[0-9]*: *#' || true)"
+[[ -z "$BARE" ]] || fail "r2 object put without --remote: $BARE"
 
 echo "PASS: R2 uploads go to the remote bucket and are verified"

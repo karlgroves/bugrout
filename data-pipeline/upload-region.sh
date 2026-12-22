@@ -8,7 +8,8 @@ set -euo pipefail
 # Each object is written with --remote and read back (see r2-put.sh).
 #
 # Usage: ./upload-region.sh <region-id>
-# Env:   WRANGLER  wrangler binary to call (default: wrangler)
+# Env:   WRANGLER     wrangler binary to call (default: wrangler)
+#        PACKAGE_DIR  package to upload (default: output/<region-id>/package)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REGION_ID="${1:?Usage: $0 <region-id>}"
@@ -34,6 +35,24 @@ for f in "${REGION_ID}.pmtiles" "${REGION_ID}.valhalla.tar.gz" "${REGION_ID}.flo
   fi
 done
 
+# Every MD5 the manifest lists must match its file, or the app rejects the
+# download. They differ when a rebuild stopped before it wrote a new manifest.
+python3 - "$PACKAGE_DIR" <<'PY'
+import hashlib, json, os, sys
+with open(os.path.join(sys.argv[1], "manifest.json")) as f:
+    m = json.load(f)
+for kind, want in m.get("md5", {}).items():
+    if not want:
+        continue
+    name = m["files"][kind]
+    h = hashlib.md5()
+    with open(os.path.join(sys.argv[1], name), "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    if h.hexdigest() != want:
+        sys.exit(f"Error: {name} does not match the MD5 in manifest.json. Rebuild the package.")
+PY
+
 put() { "$SCRIPT_DIR/r2-put.sh" "$BUCKET/${REGION_ID}/$1" "$PACKAGE_DIR/$1" "${2:-}"; }
 
 echo "  Uploading PMTiles..."
@@ -55,7 +74,7 @@ for f in "${REGION_ID}.fuel.json" "${REGION_ID}.water.rdb" "elf-weights.json"; d
   fi
 done
 
-# The manifest goes last: the app reads it to find the files above.
+# The manifest goes last, so it never lists a file that is not uploaded yet.
 echo "  Uploading manifest..."
 put "manifest.json" "application/json"
 
