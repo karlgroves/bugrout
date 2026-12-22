@@ -131,7 +131,7 @@ evidence that a resolved version is the intended one.
 The lesson is narrower than "add a bound": an unbounded override is invisible
 once it drifts, because the resolved version only appears in the lockfile. Diff
 the resolved versions, not just the manifest, whenever an override changes. The
-sweep that bounded every one of them was #126; there are 41 now, and all 41 are
+sweep that bounded every one of them was #126; there are 45 now, and all 45 are
 bounded.
 
 **Bounding an override is half the check. The other half is the consumer.** A
@@ -148,27 +148,30 @@ the entries here crossed an _exact_ pin:
 | `markdownlint-cli2@0.23.2`     | `js-yaml@5.2.2`      | `5.4.2`   |
 | `markdownlint-cli2@0.23.2`     | `markdown-it@14.3.0` | `14.3.2`  |
 
-**Three cross a pin today, and none is one of the five above.** The 2026-10-11
+**Four cross a pin today, and none is one of the five above.** The 2026-10-11
 tooling update moved both consumers onto the fixed versions themselves
 (`wrangler@4.147.0` brings `miniflare@5.20261001.0-alpha`, which declares
 `sharp@0.35.4` and `undici@7.29.1` exactly; `markdownlint-cli2@0.23.3` declares
 `smol-toml@1.8.0`, `js-yaml@5.4.1` and `markdown-it@15.0.1`), and then new
 advisories landed above three of those pins — two on the same day, and
-`markdown-it`'s in October:
+`markdown-it`'s in October. The fourth, `semver`, was added on 2026-12-22:
 
 | consumer                       | declares             | forced to | advisory            |
 | ------------------------------ | -------------------- | --------- | ------------------- |
 | `miniflare@5.20261001.0-alpha` | `sharp@0.35.4`       | `0.35.5`  | GHSA-wq5f-xc86-pv6w |
 | `markdownlint-cli2@0.23.3`     | `smol-toml@1.8.0`    | `1.9.0`   | GHSA-r4xh-jqrq-34v2 |
 | `markdownlint-cli2@0.23.3`     | `markdown-it@15.0.1` | `15.0.3`  | GHSA-gfr2-rv44-r23c |
+| `react-native-worklets@0.5.1`  | `semver@7.7.2`       | `7.8.6`   | GHSA-rfgr-cjwv-66j6 |
 
-All three were exercised through the live resolution path. `sharp@0.35.5` loads
+All four were exercised through the live resolution path. `sharp@0.35.5` loads
 from miniflare's own `node_modules` link (libvips 8.18.7) and encodes a PNG, and
 `wrangler dev` serves the tile-server's `/health` with `check-headers.js`
 passing. `smol-toml@1.9.0` parses a document through `markdownlint-cli2`'s link,
 and `pnpm run markdownlint` passes. `markdown-it@15.0.3` resolves from
 `markdownlint-cli2`'s own link and renders headings, a list and inline code, and
-`pnpm run markdownlint` passes on all 25 files.
+`pnpm run markdownlint` passes on all 25 files. Worklets uses `semver` only in
+its `validate-react-native-version.js`, which under 7.8.6 still accepts React
+Native 0.81.5 and rejects 0.60.0.
 
 `markdown-it` is the one to drop first: **`markdownlint-cli2@0.24.0` declares
 `markdown-it@15.0.3` itself**, so the override becomes redundant the moment that
@@ -260,7 +263,7 @@ backport — `glob@13.0.7`, the `v13-legacy` release, is still reported affected
 so `glob@>=9 <14.0.2` → `>=14.0.2 <15` moves every 13.x copy onto 14.x, outside
 the `^13.0.0` that `@expo/cli`, `@expo/config`, `@expo/config-plugins`,
 `@expo/fingerprint` and `@expo/metro-config` all declare, at their latest
-releases too. That is the first of three deliberate exceptions to "same major as
+releases too. That is the first of five deliberate exceptions to "same major as
 its replacement" above, and to ADR 0007's current-major bound, made in #302. It
 is still bounded on both sides, so it cannot drift on to 15.
 
@@ -340,6 +343,24 @@ also swaps katex's `commander` from 8.3.0 to 15.1.0, which needs Node ≥22.12
 (`engines` here is `^22.22.2 || >=24.15.0`) and is loaded only by katex's CLI,
 never by `katex.js`. Retire the entry when `micromark-extension-math` declares
 katex 0.18 itself, or when markdownlint stops depending on it.
+
+**A fourth and a fifth entry cross a major on purpose: `plist` and `parse5`.**
+Neither has a backport. GHSA-rwwr-mcmf-whxp covers every `plist` below 5.0.1, so
+`plist@<5.0.1` → `>=5.0.1 <6` moves 3.1.1 to 5.2.2, outside the `^3.0.5` that
+`simple-plist@1.3.1` declares. GHSA-wp8c-jm64-5g84 covers `parse5` 7.0.0 up to
+8.1.1, so `parse5@>=7 <8.1.1` → `>=8.1.1 <9` moves 7.3.0 to 8.1.1, outside the
+`^7.1.1` of `jsdom@20.0.3` and the `^7.0.0` of `@types/jsdom@20.0.1`. Both rest
+on the repository owner's 2026-12-10 ruling (#412): take a fixed version even
+across a major when it passes its tests. Both are bounded on both sides.
+
+They were exercised, not argued. Both packages are ESM-only and their consumers
+are CommonJS, so loading them needs a Node that can `require()` an ES module. On
+Node 22.16.0 (the EAS build version) and 26.15.1, `simple-plist` writes and
+reads XML and binary plists, `jsdom` parses and serializes HTML, and
+`expo prebuild --platform all` completes. Jest cannot `require()` an ES module,
+so `apps/mobile/jest.config.js` transforms `plist`. Retire the entries when
+`simple-plist` declares plist 5 and `jest-environment-jsdom` moves to a jsdom
+that declares parse5 8.
 
 **A dead override says nothing either.** An entry whose package has left the
 tree, or moved to a release line its selector does not cover, matches nothing
@@ -539,15 +560,15 @@ That is one command, in one shell, visible in the transcript — as opposed to
 editing `pnpm-workspace.yaml`, which silently lowers the floor for everybody and
 tends not to get put back.
 
-### `trustPolicy` exempts eleven verified false positives
+### `trustPolicy` exempts ten verified false positives
 
 `trustPolicy: no-downgrade` refuses any version with weaker trust evidence than
-some earlier-published version of the same package. Eleven packages in this
-lockfile trip it, and all eleven are false positives — checked against the
-registry one at a time, not assumed.
+some earlier-published version of the same package. Ten packages in this
+lockfile trip it, and all ten are false positives — checked against the registry
+one at a time, not assumed.
 
-They are not eleven unrelated judgement calls. They are one defect in the check,
-seen eleven times. **npm provenance attaches to the release path, not to the
+They are not ten unrelated judgement calls. They are one defect in the check,
+seen ten times. **npm provenance attaches to the release path, not to the
 version.** A project whose nightlies and canaries publish from CI and whose
 stable releases are cut by a human will publish an attested prerelease and then
 an unattested release dated after it, every single time. `trustPolicy` compares
@@ -565,7 +586,6 @@ it is what this app is built on.
 | `react-native-reanimated@4.1.7`   | 2026-03-20 | `bartlomiejbloniarz` | a CI nightly from the day before                    |
 | `react-native-screens@4.16.0`     | 2025-09-04 | `kligarski`          | a CI nightly from the day before                    |
 | `react-native-worklets@0.5.1`     | 2025-09-09 | `tjzel`              | a CI nightly from the day before                    |
-| `semver@6.3.1`                    | 2023-07-10 | `lukekarrys`         | the CI-published 7.5.x line                         |
 | `ua-parser-js@1.0.41`             | 2025-08-19 | `faisalman`          | the CI-published 2.x line                           |
 | `undici-types@6.21.0`             | 2024-11-13 | `matteo.collina`     | 6.13.0–6.19.2 had provenance; 6.19.3 onward did not |
 
@@ -580,16 +600,12 @@ Three of them make the pattern concrete:
 - **`react-native-worklets@0.5.1`** — `0.6.0-nightly-20250908` was published
   from CI with provenance the day before, so a stable release cut by the
   package's own maintainer reads as a downgrade from a nightly.
-- **`semver@6.3.1`** — the CVE-2022-25883 backport to the 6.x line, published by
-  an npm CLI maintainer alongside the `5.7.2` backport. The 7.5.x line that
-  precedes it was published by `npm-cli-ops` from CI. A manual backport from a
-  human account is exactly why no attestation exists.
 
 **None of these versions is ours to move.** The five Expo packages plus
 reanimated and screens are pinned by the SDK 54 set that `pnpm run doctor`
 enforces, worklets 0.5.1 is what reanimated 4.1.7 requires, and `undici-types`
-and `semver` are transitive. So the choice is not "exempt these or upgrade
-them"; it is "exempt these or make no dependency change at all".
+is transitive. So the choice is not "exempt these or upgrade them"; it is
+"exempt these or make no dependency change at all".
 
 #### How the list was produced
 
@@ -599,7 +615,9 @@ against the registry instead: for each `name@version` in `pnpm-lock.yaml`, fetch
 `https://registry.npmjs.org/<name>` and flag any version whose trust evidence
 (attestation > npm signature > none) is weaker than that of some
 earlier-published version. That is a single pass over 1081 packages, and it is
-what turns "eleven so far" into **eleven of 1081**.
+what turned "eleven so far" into **eleven of 1081**. The eleventh,
+`semver@6.3.1`, left on 2026-12-22: the override moved it to 6.3.2, which
+carries provenance.
 
 #### This list goes stale silently
 
@@ -622,9 +640,10 @@ one class of suppression here that can rot without saying so.
 #### The exemption is narrow, and that was verified
 
 Each entry is an exact name at an exact version, never a package-wide
-relaxation. Pointing the semver entry at `semver@6.3.0` instead and forcing a
-resolve makes the install fail again on `6.3.1` — so `trustPolicy` stays fully
-in force for every other package, and for every other version of these eleven.
+relaxation. Pointing the former semver entry at `semver@6.3.0` instead and
+forcing a resolve made the install fail again on `6.3.1` — so `trustPolicy`
+stays fully in force for every other package, and for every other version of
+these ten.
 
 #### Why config entries and not a per-install flag
 
@@ -637,20 +656,20 @@ pnpm install --trust-policy-exclude "semver@6.3.1"
 The reasoning was that the exemption stays attached to the install that needs
 it, where a reviewer sees it. That held until the friction was measured: #126
 and its three predecessors needed the flag on **eight** separate installs in a
-single afternoon, because thirteen packages depend on `semver@6.3.1` and most of
-them are the Babel toolchain this app is built on. The flag was not an
+single afternoon, because thirteen packages depended on `semver@6.3.1` and most
+of them were the Babel toolchain this app is built on. The flag was not an
 occasional exception, it was a precondition of every dependency change — and one
 that fails closed for anyone who does not know to type it, including future
 automation.
 
-That argument only got stronger at eleven packages: the command line would now
-carry eleven flags, and every one of them would have to be retyped on every
+That argument only got stronger at ten packages: the command line would now
+carry ten flags, and every one of them would have to be retyped on every
 dependency change. A per-install flag that is always required is not more
 visible than a config entry; it is just less reliable.
 
 **Do not read the error's package as the cause.** It names whichever package
-resolution reached first — `eslint-plugin-import` for the semver case, and
-`@types/node` for `undici-types`:
+resolution reached first — `eslint-plugin-import` for the former semver case,
+and `@types/node` for `undici-types`. The semver case, as it stood:
 
 ```console
 $ awk '/^  [^ ]/{pkg=$0} /semver: 6\.3\.1/{print pkg}' pnpm-lock.yaml
@@ -690,11 +709,11 @@ because they retire on different signals:
    and no patch bridges the gap. Retires when the _consumer_ changes, not when
    the vulnerable package does.
 
-**Three packages are in case 2.** `stream-json`, a devDependency of Detox, has
-the evidence for all three grounds recorded in `osv-scanner.toml`. `tar` and
-`glob` joined it in #412, under the repository owner's 2026-12-10 ruling to try
-the override first and ignore only what it measurably breaks, each with a 30-day
-expiry (2027-01-09):
+**Two packages are in case 2.** `stream-json`, a devDependency of Detox, has the
+evidence for all three grounds recorded in `osv-scanner.toml`. `tar` joined it
+in #412, under the repository owner's 2026-12-10 ruling to try the override
+first and ignore only what it measurably breaks, each with a 30-day expiry
+(2027-01-09):
 
 - **`tar` 7.5.24**: 22 advisories (21 high) fixed only in tar 8. The override
   `tar@<8.0.2` → `>=8.0.2 <9` passed `bundle:check`, `doctor` and the unit
@@ -712,15 +731,10 @@ expiry (2027-01-09):
   it may meet the third ground's bar. The Expo SDK upgrade retires these ignores
   too: `@expo/cli` 55.0.5 and later have no tar dependency (55.0.0–55.0.4 still
   declare it).
-- **`glob` 6.0.4 / 7.2.3 / 8.1.0**: GHSA-c6wh-w8c3-cv3g (moderate), fixed only
-  in glob 14.0.6. Widening the existing `glob@>=9 <14.0.6` override to
-  `glob@<14.0.6` passed all four gates, but those gates never load the old-glob
-  consumers. Loaded directly, every one of them breaks, because glob 9 and later
-  export a non-callable object. detox 20.51.4 and test-exclude 6 throw
-  `ERR_INVALID_ARG_TYPE` from `promisify(glob)` at load, and rimraf 2/3's async
-  `glob(p, opts, cb)` throws `glob is not a function`. It is in
-  `osv-scanner.toml` only, because it is moderate and dev-only, so the
-  `--prod --audit-level=high` audit never reports it.
+
+`glob` 6.0.4 / 7.2.3 / 8.1.0 was in case 2 for GHSA-c6wh-w8c3-cv3g until
+2026-12-22. The advisory was narrowed upstream to glob 14.0.0–14.0.5 on
+2026-12-21, so those copies are no longer affected and the ignore was removed.
 
 `katex` (GHSA-238p-pmpm-9mq7) was recorded here too, on the grounds that its
 only consumer declares `^0.16.0` against a fix in 0.18.2. #378 measured the pin
