@@ -119,7 +119,6 @@ function RoutePreviewScreen(): React.JSX.Element | null {
       <View style={styles.infoPanel}>
         <ScrollView
           style={styles.infoScroll}
-          showsVerticalScrollIndicator={false}
           // The panel sits at the bottom of the screen, where the keyboard
           // opens over it, so the fuel range field would be behind the number
           // pad. This insets the scroll view for the keyboard without touching
@@ -162,14 +161,17 @@ function RoutePreviewScreen(): React.JSX.Element | null {
             </View>
           )}
 
-          {/* Resource stops the driver asked for and did not get (#341) */}
-          <DroppedStopNotice />
-
-          {/* Threat warnings */}
-          <RouteThreatWarnings threats={threatWarnings} />
+          {/* Every notice shows, worst first (#382). Their order here is also
+              the order a screen reader hears them announced in. */}
 
           {/* Threat areas the route was not planned around (#337) */}
           <UnavoidedThreatNotice unavoided={activeRoute.unavoidedThreats} />
+
+          {/* Threat warnings, then failed refresh, then stale data */}
+          <RouteThreatWarnings threats={threatWarnings} />
+
+          {/* Resource stops the driver asked for and did not get (#341) */}
+          <DroppedStopNotice />
 
           {/* Fuel range, for the warning during navigation (#203) */}
           <FuelRangeField
