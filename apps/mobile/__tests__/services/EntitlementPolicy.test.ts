@@ -1,6 +1,9 @@
 /** The entitlement table of ADR 0009 Decision 2 (#447), written out in full. */
 
-import { isAllowed } from "@/services/entitlement/EntitlementPolicy";
+import {
+  isAllowed,
+  mustWarnThreatDataOutOfDate,
+} from "@/services/entitlement/EntitlementPolicy";
 
 import type {
   Capability,
@@ -40,5 +43,16 @@ const CASES = Object.entries(EXPECTED).flatMap(([status, row]) =>
 describe("isAllowed", () => {
   it.each(CASES)("%s / %s is %s", (status, capability, allowed) => {
     expect(isAllowed(status, capability)).toBe(allowed);
+  });
+});
+
+describe("mustWarnThreatDataOutOfDate", () => {
+  it.each([
+    ["trialActive", false],
+    ["subscribed", false],
+    ["lapsed", true],
+    ["unknown", true],
+  ] as const)("%s is %s", (status, warn) => {
+    expect(mustWarnThreatDataOutOfDate(status)).toBe(warn);
   });
 });

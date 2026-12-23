@@ -219,9 +219,24 @@ This narrows "paid-only" above. When the trial or the subscription ends:
   entitlement that is still valid counts as active.
 - The table is `apps/mobile/services/entitlement/EntitlementPolicy.ts`. Nothing
   calls it yet, so no build gates anything.
-- "Routing on data on the phone" does not exist in shipped builds, which route
-  through the server (#146, #385, #388). Whether a lapsed user may request a
-  server route is not decided.
+- Live threat data stays for subscribers and trial users only (product owner,
+  2026-12-23, asked again because routes could then avoid outdated danger
+  zones). A lapsed user must see a clear warning that their threat data is out
+  of date.
+- Purchases will use `expo-iap`, checked on the device only, with no server
+  receipt checks (product owner, 2026-12-23). A trial build must first prove it
+  works with the app's Expo version. It is not installed yet.
+
+Defaults, not owner decisions (default, owner has not objected):
+
+- A lapsed user may still request server routes until on-device routing ships
+  (#146, #385, #388). Shipped builds route only through the server.
+- "Unknown" entitlement gets the kept capabilities only, so it gets the
+  out-of-date warning too.
+
+Open question, not decided: whether threat data keeps refreshing during a trip
+already in progress when entitlement ends. Refreshing until the trip ends is
+recommended.
 
 Consequences of this decision:
 

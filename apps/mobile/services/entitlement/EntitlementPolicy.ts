@@ -38,3 +38,13 @@ export function isAllowed(
     KEPT.has(capability) || status === "trialActive" || status === "subscribed"
   );
 }
+
+/**
+ * Whether the user must be shown that their threat data is out of date, which
+ * is whenever they get no live threat data (ADR 0009 Decision 2).
+ */
+export function mustWarnThreatDataOutOfDate(
+  status: EntitlementStatus,
+): boolean {
+  return !isAllowed(status, "liveThreatData");
+}
