@@ -201,6 +201,28 @@ free tier covers — no longer has a subject.
 differed only in how to bound it. The owner chose a trial model instead, so none
 of them applies. The county limit they argued over is gone with the tier.
 
+**What a lapsed user keeps** — decided 2026-12-23 by the product owner (#447).
+This narrows "paid-only" above. When the trial or the subscription ends:
+
+| Capability                                  | Trial or subscription active | Ended or unknown |
+| ------------------------------------------- | ---------------------------- | ---------------- |
+| Downloaded maps                             | Yes                          | Yes              |
+| Saved plans                                 | Yes                          | Yes              |
+| Routing and navigation on data on the phone | Yes                          | Yes              |
+| New downloads                               | Yes                          | No               |
+| Map updates                                 | Yes                          | No               |
+| Live threat data                            | Yes                          | No               |
+
+- A navigation session in progress is never interrupted when entitlement ends.
+- When entitlement cannot be checked (offline, for example), a lapsed user never
+  loses what they keep. "Unknown" means no current proof either way; a cached
+  entitlement that is still valid counts as active.
+- The table is `apps/mobile/services/entitlement/EntitlementPolicy.ts`. Nothing
+  calls it yet, so no build gates anything.
+- "Routing on data on the phone" does not exist in shipped builds, which route
+  through the server (#146, #385, #388). Whether a lapsed user may request a
+  server route is not decided.
+
 Consequences of this decision:
 
 - The building work — the introductory offer, the entitlement check that
