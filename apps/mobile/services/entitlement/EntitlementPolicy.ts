@@ -23,7 +23,7 @@ export type Capability =
   | "liveThreatData";
 
 /** Capabilities nobody loses, whatever the status, mid-navigation included. */
-const KEPT: ReadonlySet<Capability> = new Set([
+const KEPT: ReadonlySet<Capability> = new Set<Capability>([
   "savedMaps",
   "savedPlans",
   "savedDataRouting",
