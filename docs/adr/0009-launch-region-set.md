@@ -241,10 +241,9 @@ recommended.
 Consequences of this decision:
 
 - The building work — the introductory offer, the entitlement check that
-  replaces any free-tier gating, the paywall copy and what a lapsed user keeps
-  offline — is tracked in
-  [#447](https://github.com/karlgroves/bugrout/issues/447). This ADR records the
-  decision; it changes no code.
+  replaces any free-tier gating, and the paywall copy — is tracked in
+  [#447](https://github.com/karlgroves/bugrout/issues/447). The policy table
+  above is the only code so far.
 - App Store introductory offers apply to auto-renewable subscriptions, so the
   product is an auto-renewing annual subscription (product owner, 2026-12-16, on
   #447). It replaces the $29.99 one-time purchase that spec §9.1 described and
