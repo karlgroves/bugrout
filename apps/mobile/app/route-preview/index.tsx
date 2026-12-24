@@ -161,8 +161,8 @@ function RoutePreviewScreen(): React.JSX.Element | null {
             </View>
           )}
 
-          {/* Every notice shows, worst first (#382). Their order here is also
-              the order a screen reader hears them announced in. */}
+          {/* Every notice shows, worst first (#382). Those that announce do so
+              on first render in this order; the threat warning box does not. */}
 
           {/* Threat areas the route was not planned around (#337) */}
           <UnavoidedThreatNotice unavoided={activeRoute.unavoidedThreats} />
