@@ -162,12 +162,12 @@ describe("the route preview", () => {
     expect(queued).toHaveBeenCalledTimes(2);
     expect(queued).toHaveBeenNthCalledWith(
       1,
-      expect.stringContaining("No fuel stop on this route"),
+      expect.stringContaining("could not be avoided"),
       { queue: true },
     );
     expect(queued).toHaveBeenNthCalledWith(
       2,
-      expect.stringContaining("could not be avoided"),
+      expect.stringContaining("No fuel stop on this route"),
       { queue: true },
     );
     plain.mockRestore();
