@@ -27,9 +27,11 @@ state.
 
 There is no free tier (ADR 0009 Decision 2, 2026-12-16). New users get a 14-day
 trial with everything unlocked, delivered as an App Store introductory offer,
-and the app is paid-only after it. The listing must never describe the app as
-free beyond the trial — no "free tier", "free download" or free county or region
-limit.
+and new downloads, map updates and live threat data need a subscription after
+it. Downloaded maps, saved plans, and routing and navigation on data already on
+the phone stay available, with a warning that threat data is out of date (ADR
+0009 Decision 2). The listing must never describe the app as free beyond the
+trial — no "free tier", "free download" or free county or region limit.
 
 The trial and paywall are not built yet:
 [#447](https://github.com/karlgroves/bugrout/issues/447). Until it lands the

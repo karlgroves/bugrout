@@ -201,13 +201,49 @@ free tier covers — no longer has a subject.
 differed only in how to bound it. The owner chose a trial model instead, so none
 of them applies. The county limit they argued over is gone with the tier.
 
+**What a lapsed user keeps** — decided 2026-12-23 by the product owner (#447).
+This narrows "paid-only" above. When the trial or the subscription ends:
+
+| Capability                                  | Trial or subscription active | Ended or unknown |
+| ------------------------------------------- | ---------------------------- | ---------------- |
+| Downloaded maps                             | Yes                          | Yes              |
+| Saved plans                                 | Yes                          | Yes              |
+| Routing and navigation on data on the phone | Yes                          | Yes              |
+| New downloads                               | Yes                          | No               |
+| Map updates                                 | Yes                          | No               |
+| Live threat data                            | Yes                          | No               |
+
+- A navigation session in progress is never interrupted when entitlement ends.
+- When entitlement cannot be checked (offline, for example), a lapsed user never
+  loses what they keep. "Unknown" means no current proof either way; a cached
+  entitlement that is still valid counts as active.
+- The table is `apps/mobile/services/entitlement/EntitlementPolicy.ts`. Nothing
+  calls it yet, so no build gates anything.
+- Live threat data stays for subscribers and trial users only (product owner,
+  2026-12-23, asked again because routes could then avoid outdated danger
+  zones). A lapsed user must see a clear warning that their threat data is out
+  of date.
+- Purchases will use `expo-iap`, checked on the device only, with no server
+  receipt checks (product owner, 2026-12-23). A trial build must first prove it
+  works with the app's Expo version. It is not installed yet.
+
+Defaults, not owner decisions (default, owner has not objected):
+
+- A lapsed user may still request server routes until on-device routing ships
+  (#146, #385, #388). Shipped builds route only through the server.
+- "Unknown" entitlement gets the kept capabilities only, so it gets the
+  out-of-date warning too.
+
+Open question, not decided: whether threat data keeps refreshing during a trip
+already in progress when entitlement ends. Refreshing until the trip ends is
+recommended.
+
 Consequences of this decision:
 
 - The building work — the introductory offer, the entitlement check that
-  replaces any free-tier gating, the paywall copy and what a lapsed user keeps
-  offline — is tracked in
-  [#447](https://github.com/karlgroves/bugrout/issues/447). This ADR records the
-  decision; it changes no code.
+  replaces any free-tier gating, and the paywall copy — is tracked in
+  [#447](https://github.com/karlgroves/bugrout/issues/447). The policy table
+  above is the only code so far.
 - App Store introductory offers apply to auto-renewable subscriptions, so the
   product is an auto-renewing annual subscription (product owner, 2026-12-16, on
   #447). It replaces the $29.99 one-time purchase that spec §9.1 described and
