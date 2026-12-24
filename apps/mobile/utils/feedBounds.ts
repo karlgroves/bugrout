@@ -25,7 +25,7 @@ export /** Longest resource name (a shelter, a water site) kept, in characters. 
 const MAX_NAME_CHARS = 200;
 
 /**
- * Read a response body as JSON, refusing one larger than `maxChars`.
+ * Read a response body as text, refusing one larger than `maxChars`.
  *
  * A declared `content-length` over the limit is refused before the body is
  * read. Otherwise the body is buffered by `resp.text()` first (React Native's
@@ -34,13 +34,13 @@ const MAX_NAME_CHARS = 200;
  *
  * @param resp - The fetch response.
  * @param maxChars - The largest body accepted.
- * @returns The parsed body.
- * @throws When the declared or actual body is over the limit, or not JSON.
+ * @returns The body.
+ * @throws When the declared or actual body is over the limit.
  */
-export async function readJsonBounded<T>(
+export async function readTextBounded(
   resp: Response,
   maxChars: number = MAX_FEED_BODY_CHARS,
-): Promise<T> {
+): Promise<string> {
   const declared = Number(resp.headers.get("content-length") ?? "0");
   if (declared > maxChars) {
     throw new Error(`Response too large: ${String(declared)} bytes`);
@@ -49,7 +49,22 @@ export async function readJsonBounded<T>(
   if (text.length > maxChars) {
     throw new Error(`Response too large: ${String(text.length)} characters`);
   }
-  return JSON.parse(text) as T;
+  return text;
+}
+
+/**
+ * Read a response body as JSON, within the bound of `readTextBounded`.
+ *
+ * @param resp - The fetch response.
+ * @param maxChars - The largest body accepted.
+ * @returns The parsed body.
+ * @throws When the body is over the limit, or not JSON.
+ */
+export async function readJsonBounded<T>(
+  resp: Response,
+  maxChars: number = MAX_FEED_BODY_CHARS,
+): Promise<T> {
+  return JSON.parse(await readTextBounded(resp, maxChars)) as T;
 }
 
 /**

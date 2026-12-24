@@ -12,7 +12,7 @@
 import { upsertResourcePoints } from "@/db/queries/resources";
 import { elementPosition, overpassQuery } from "@/services/osm/overpass";
 import { timeoutSignal } from "@/utils/abort";
-import { capText, MAX_NAME_CHARS } from "@/utils/feedBounds";
+import { capText, MAX_NAME_CHARS, readTextBounded } from "@/utils/feedBounds";
 import { expandBBox, pointInBBox } from "@/utils/geo";
 
 import type { ResourcePoint, BBox } from "@bugrout/shared";
@@ -80,7 +80,7 @@ async function fetchUSGSSites(
 
   if (!resp.ok) return [];
 
-  const text = await resp.text();
+  const text = await readTextBounded(resp);
   return parseUSGSRdb(text, regionId);
 }
 

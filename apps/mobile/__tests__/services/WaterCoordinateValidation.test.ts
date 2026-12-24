@@ -48,6 +48,7 @@ function respondWith(elements: unknown[], usgs?: string): void {
         ? {
             ok: usgs !== undefined,
             status: usgs === undefined ? 503 : 200,
+            headers: { get: () => null },
             text: () => Promise.resolve(usgs ?? ""),
           }
         : {
