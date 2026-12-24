@@ -17,7 +17,7 @@ import { ResourceFilterBar } from "@/components/map/ResourceFilterBar";
 import { useRouteStore } from "@/stores/useRouteStore";
 import { useThreatStore } from "@/stores/useThreatStore";
 
-import type { Route } from "@bugrout/shared";
+import type { Route, ThreatZone } from "@bugrout/shared";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
@@ -49,6 +49,30 @@ const ROUTE: Route = {
   duration: 900,
   legs: [],
   summary: "MD 32",
+};
+
+/** A fire area the route runs through. */
+const NEARBY_FIRE: ThreatZone = {
+  id: "fire",
+  type: "wildfire",
+  severity: "severe",
+  headline: "Fire near MD 32",
+  description: "",
+  geometry: {
+    type: "Polygon",
+    coordinates: [
+      [
+        [-76.1, 38.9],
+        [-75.8, 38.9],
+        [-75.8, 39.1],
+        [-76.1, 39.1],
+        [-76.1, 38.9],
+      ],
+    ],
+  },
+  source: "usfs",
+  fetchedAt: NOW,
+  expiresAt: null,
 };
 
 /** The queued announcement, with calls from earlier tests cleared. */
@@ -144,8 +168,8 @@ describe("the failed-refresh notice on the route preview", () => {
     ]);
   });
 
-  it("queues behind the other notices on the screen", async () => {
-    // All four can show for one route. None of their announcements may be
+  it("shows all five, worst first, and announces in that order", async () => {
+    // All five can show for one route (#382). None of the announcements may be
     // the plain one, which on iOS interrupts whatever is speaking (#383).
     const queued = spyOnQueued();
     const plain = spyOnPlain();
@@ -159,27 +183,37 @@ describe("the failed-refresh notice on the route preview", () => {
       },
     ]);
     useThreatStore.setState({
+      threatZones: [NEARBY_FIRE],
       failedSources: { usfs: true },
       dataAsOf: { nws: NOW - 3 * DAY },
     });
 
     const screen = await render(<RoutePreviewScreen />);
-    expect(screen.getByTestId("dropped-stops")).toBeTruthy();
-    expect(screen.getByTestId("unavoided-threats")).toBeTruthy();
-    expect(screen.getByTestId("threat-status")).toBeTruthy();
-    expect(screen.getByTestId("threat-stale")).toBeTruthy();
+    const tree = JSON.stringify(screen.toJSON());
+    const positions = [
+      "unavoided-threats",
+      "Route passes near",
+      "threat-status",
+      "threat-stale",
+      "dropped-stops",
+    ].map((mark) => tree.indexOf(mark));
+    expect(positions).not.toContain(-1);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    // The panel scrolls, so it must not hide that there is more below.
+    expect(tree).not.toContain('"showsVerticalScrollIndicator":false');
     expect(failedCalls(queued)).toHaveLength(1);
     expect(plain).not.toHaveBeenCalled();
     // iOS speaks a queue in call order, so this is what a VoiceOver user
-    // hears, and it must follow the notices' order on the screen.
+    // hears, and it must follow the notices' order on the screen. The threat
+    // warning box is rendered only; it does not announce.
     const heard = queued.mock.calls.map(([message]) => message);
     expect(heard).toHaveLength(4);
-    expect(heard[0]).toMatch(/^No fuel stop on this route/);
-    expect(heard[1]).toBe(FIRE_FAILED);
-    expect(heard[2]).toMatch(/^Weather alerts last updated 3 days ago/);
-    expect(heard[3]).toMatch(
+    expect(heard[0]).toMatch(
       /^2 threat areas on this trip could not be avoided/,
     );
+    expect(heard[1]).toBe(FIRE_FAILED);
+    expect(heard[2]).toMatch(/^Weather alerts last updated 3 days ago/);
+    expect(heard[3]).toMatch(/^No fuel stop on this route/);
   });
 
   it("makes the plain announcement on web, which has no queued one", async () => {
