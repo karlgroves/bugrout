@@ -80,6 +80,19 @@ describe("overpassQuery", () => {
 });
 
 describe("fetchWaterSources", () => {
+  it("drops an oversized USGS answer instead of parsing it", async () => {
+    respond(
+      [
+        "site_no\tstation_nm\tdec_lat_va\tdec_long_va",
+        "15s\t50s\t16s\t16s",
+        "01589000\tPatapsco\t39.31\t-76.79",
+      ].join("\n"),
+      OVERSIZED,
+    );
+    await expect(fetchWaterSources("MD", BBOX, "md")).resolves.toEqual([]);
+    expect(mockUpsertResourcePoints).not.toHaveBeenCalled();
+  });
+
   it("caps a USGS site's name", async () => {
     const rdb = [
       "agency_cd\tsite_no\tstation_nm\tsite_tp_cd\tdec_lat_va\tdec_long_va",
@@ -89,7 +102,12 @@ describe("fetchWaterSources", () => {
     global.fetch = jest.fn((url: string) =>
       Promise.resolve(
         url.includes("waterservices.usgs.gov")
-          ? { ok: true, status: 200, text: () => Promise.resolve(rdb) }
+          ? {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              text: () => Promise.resolve(rdb),
+            }
           : { ok: false, status: 503 },
       ),
     ) as unknown as typeof fetch;

@@ -131,7 +131,7 @@ evidence that a resolved version is the intended one.
 The lesson is narrower than "add a bound": an unbounded override is invisible
 once it drifts, because the resolved version only appears in the lockfile. Diff
 the resolved versions, not just the manifest, whenever an override changes. The
-sweep that bounded every one of them was #126; there are 45 now, and all 45 are
+sweep that bounded every one of them was #126; there are 46 now, and all 46 are
 bounded.
 
 **Bounding an override is half the check. The other half is the consumer.** A
@@ -390,8 +390,8 @@ failure class above, and both are already gating.
 
 ## GitHub Actions are pinned to commit SHAs
 
-Every `uses:` across the eleven workflows is pinned to a full 40-character
-commit SHA, with the human-readable version in a trailing comment:
+Every `uses:` in every workflow is pinned to a full 40-character commit SHA,
+with the human-readable version in a trailing comment:
 
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
